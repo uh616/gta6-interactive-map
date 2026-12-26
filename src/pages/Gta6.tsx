@@ -1,0 +1,1657 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import {
+  Bike,
+  Car,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  Copy,
+  Crosshair,
+  Download,
+  Eye,
+  EyeOff,
+  Filter,
+  Heart,
+  HelpCircle,
+  KeyRound,
+  Layers,
+  Map as MapIcon,
+  Maximize2,
+  Minus,
+  Package,
+  Plus,
+  RotateCcw,
+  Search,
+  Share2,
+  Ship,
+  Shield,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
+import { FaTelegram, FaTwitch } from 'react-icons/fa6';
+import { useLanguage } from '../context/LanguageContext';
+import { useTwitchLive } from '../hooks/useTwitchLive';
+import { createPMTileLayer, PMTilesSource } from '../components/gta6/pmtilesEngine';
+import { LeonidaCanvasOverlay } from '../components/gta6/LeonidaCanvasLayer';
+import {
+  copyText,
+  CREATOR_LINKS,
+  ModpackShowcase,
+  SupportModal,
+} from '../components/gta6/DonateModpackModals';
+import type {
+  ActiveSelection,
+  GarageCodeEntry,
+  Lang,
+  MapCategory,
+  MapDataPayload,
+  MapTheme,
+  PortalTab,
+  RawMarkerTuple,
+  VehicleEntry,
+  VehiclesCatalogPayload,
+} from '../components/gta6/types';
+import './Gta6.css';
+
+const STORE_KEY = 'leonida_616_done_v2';
+const PM_NIGHT_URL = 'https://map-tiles.b-cdn.net/assets/gtavi/night_v4.pmtiles';
+const PM_DAY_URL = 'https://map-tiles.b-cdn.net/assets/gtavi/day_v4.pmtiles';
+
+type VehicleFilterKey = 'all' | 'exclusive' | 'moto' | 'yellow' | 'red' | 'water_air' | 'police' | 'standout';
+type VehicleSortKey = 'featured' | 'speed' | 'accel' | 'hand' | 'name';
+
+function loadDoneSet(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return new Set(arr.filter((x) => typeof x === 'string'));
+    }
+  } catch {}
+  return new Set();
+}
+
+function saveDoneSet(s: Set<string>) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(Array.from(s)));
+  } catch {}
+}
+
+function renderFormattedDesc(raw: string) {
+  if (!raw) return null;
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  return (
+    <div className="g6-desc-lines">
+      {lines.map((line, idx) => {
+        const parts = line.split(/(\*\*[^*]+\*\*)/g);
+        return (
+          <p key={idx}>
+            {parts.map((p, j) =>
+              p.startsWith('**') && p.endsWith('**') ? (
+                <strong key={j}>{p.slice(2, -2)}</strong>
+              ) : (
+                <span key={j}>{p}</span>
+              )
+            )}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function Gta6() {
+  const { lang, setLang } = useLanguage();
+  const isRu = lang === 'ru';
+  const isTwitchLive = useTwitchLive('solnechniyre6enok');
+
+  // Core loaded datasets
+  const [mapData, setMapData] = useState<MapDataPayload | null>(null);
+  const [vehData, setVehData] = useState<VehiclesCatalogPayload | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+
+  // Navigation & UI state
+  const [activeTab, setActiveTab] = useState<PortalTab>('map');
+  const [mapTheme, setMapTheme] = useState<MapTheme>('noir');
+  const [zoomDisp, setZoomDisp] = useState<number>(12);
+  const [tilesLoading, setTilesLoading] = useState<boolean>(false);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(() => window.innerWidth >= 1080);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
+  const [supportOpen, setSupportOpen] = useState<boolean>(false);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [lightbox, setLightbox] = useState<{ img: string; title: string; sub: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Map filters & progress
+  const [doneSet, setDoneSet] = useState<Set<string>>(loadDoneSet);
+  const [hideDone, setHideDone] = useState<boolean>(false);
+  const [enabledCats, setEnabledCats] = useState<Set<number>>(() => new Set());
+  const [showCuratedLayer, setShowCuratedLayer] = useState<boolean>(true);
+  const [showCodesLayer, setShowCodesLayer] = useState<boolean>(true);
+  const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() => new Set());
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selection, setSelection] = useState<ActiveSelection | null>(null);
+  const [hoverTip, setHoverTip] = useState<{ x: number; y: number; text: string; sub?: string } | null>(null);
+
+  // Vehicles tab filters
+  const [vehFilter, setVehFilter] = useState<VehicleFilterKey>('all');
+  const [vehCollection, setVehCollection] = useState<string>('all');
+  const [vehSort, setVehSort] = useState<VehicleSortKey>('featured');
+  const [vehSearch, setVehSearch] = useState<string>('');
+
+  // Map refs
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const leafletMapRef = useRef<L.Map | null>(null);
+  const canvasOverlayRef = useRef<LeonidaCanvasOverlay | null>(null);
+  const nightLayerRef = useRef<L.GridLayer | null>(null);
+  const dayLayerRef = useRef<L.GridLayer | null>(null);
+  const pmNightRef = useRef<PMTilesSource | null>(null);
+  const pmDayRef = useRef<PMTilesSource | null>(null);
+  const regionLabelsRef = useRef<L.LayerGroup | null>(null);
+  const hoveredIdRef = useRef<string | null>(null);
+  const fileImportRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((cur) => (cur === msg ? null : cur));
+    }, 2400);
+  }, []);
+
+  // SEO dynamic title & meta description
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = isRu
+      ? 'LEONIDA // 616 — Бесплатная интерактивная карта GTA 6 (4 362 метки, PS5/ПК, 274 авто)'
+      : 'LEONIDA // 616 — Free GTA 6 Interactive Map (4,362+ Markers, PS5/PC, 274 HD Vehicles)';
+    const metaDesc = document.querySelector('meta[name="description"]');
+    const prevDesc = metaDesc?.getAttribute('content') || '';
+    if (metaDesc) {
+      metaDesc.setAttribute(
+        'content',
+        isRu
+          ? 'Бесплатная интерактивная карта GTA VI без лимитов для PS5, Xbox и ПК: все 4 362 коллекционки, карточки, трюки, 274 редких и эксклюзивных авто/мото с HD-фото, коды гаражей и модпак 616.'
+          : 'Free unlimited GTA VI interactive map for PS5, Xbox & PC: all 4,362 collectibles, trading cards, stunts, 274 HD exclusive & standout vehicles/bikes, garage codes, and 616 PC Modpack.'
+      );
+    }
+    return () => {
+      document.title = prevTitle;
+      if (metaDesc && prevDesc) metaDesc.setAttribute('content', prevDesc);
+    };
+  }, [isRu]);
+
+  // Fetch compact JSON datasets once
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      fetch('/gta6/map-data.json').then((r) => {
+        if (!r.ok) throw new Error(`map-data.json HTTP ${r.status}`);
+        return r.json() as Promise<MapDataPayload>;
+      }),
+      fetch('/gta6/vehicles-catalog.json').then((r) => {
+        if (!r.ok) throw new Error(`vehicles-catalog.json HTTP ${r.status}`);
+        return r.json() as Promise<VehiclesCatalogPayload>;
+      }),
+    ])
+      .then(([md, vd]) => {
+        if (!alive) return;
+        setMapData(md);
+        setVehData(vd);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setLoadErr(String(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Derived lookup maps
+  const catById = useMemo(() => {
+    const m = new Map<number, MapCategory>();
+    if (!mapData) return m;
+    for (const g of mapData.groups) {
+      for (const c of g.categories) m.set(c.id, c);
+    }
+    return m;
+  }, [mapData]);
+
+  const catCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    if (!mapData) return counts;
+    for (const mk of mapData.markers) {
+      counts.set(mk[1], (counts.get(mk[1]) || 0) + 1);
+    }
+    return counts;
+  }, [mapData]);
+
+  const catDoneCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    if (!mapData) return counts;
+    for (const mk of mapData.markers) {
+      if (doneSet.has(`m_${mk[0]}`)) {
+        counts.set(mk[1], (counts.get(mk[1]) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [mapData, doneSet]);
+
+  const allVehicles = useMemo(() => {
+    if (!vehData) return [];
+    return [...vehData.curated, ...vehData.standouts];
+  }, [vehData]);
+
+  const vehicleByMarkerId = useMemo(() => {
+    const m = new Map<number, VehicleEntry>();
+    if (!vehData) return m;
+    for (const v of vehData.standouts) {
+      if (v.mapMarkerId) m.set(v.mapMarkerId, v);
+    }
+    return m;
+  }, [vehData]);
+
+  const vehicleBySlug = useMemo(() => {
+    const m = new Map<string, VehicleEntry>();
+    for (const v of allVehicles) {
+      if (v.slug && !m.has(v.slug)) m.set(v.slug, v);
+    }
+    return m;
+  }, [allVehicles]);
+
+  const buildSelectionFromMarker = useCallback(
+    (m: RawMarkerTuple): ActiveSelection => {
+      const cat = catById.get(m[1]);
+      const linkedVeh = vehicleByMarkerId.get(m[0]) || (m[8] ? vehicleBySlug.get(m[8]) : undefined);
+      return {
+        kind: 'marker',
+        storeId: `m_${m[0]}`,
+        titleEn: m[4],
+        titleRu: m[5] || m[4],
+        subtitleEn: cat?.en || 'Point of Interest',
+        subtitleRu: cat?.ru || cat?.en || 'Точка интереса',
+        descEn: m[6],
+        descRu: m[7] || m[6],
+        lat: m[2],
+        lng: m[3],
+        color: cat ? `#${cat.color}` : '#ff2a6d',
+        img: m[8] ? `/gta6/vehicles/${m[8]}.webp` : linkedVeh?.img,
+        vehicle: linkedVeh,
+      };
+    },
+    [catById, vehicleByMarkerId, vehicleBySlug]
+  );
+
+  const buildSelectionFromCurated = useCallback((v: VehicleEntry): ActiveSelection => {
+    const color =
+      v.section === 'moto'
+        ? '#00f0ff'
+        : v.section === 'yellow'
+          ? '#ffb703'
+          : v.section === 'red'
+            ? '#ff2a6d'
+            : '#ffffff';
+    return {
+      kind: 'curated',
+      storeId: `v_${v.id}`,
+      titleEn: v.name,
+      titleRu: v.nameRu || v.name,
+      subtitleEn: v.collectionEn,
+      subtitleRu: v.collectionRu,
+      descEn: v.descEn,
+      descRu: v.descRu,
+      whereEn: v.whereEn,
+      whereRu: v.whereRu,
+      lat: v.lat,
+      lng: v.lng,
+      color,
+      img: v.img,
+      code: v.code,
+      pinLabel: v.pin,
+      missable: v.missable,
+      vehicle: v,
+    };
+  }, []);
+
+  const buildSelectionFromCode = useCallback((c: GarageCodeEntry): ActiveSelection => {
+    return {
+      kind: 'code',
+      storeId: `c_${c.code}`,
+      titleEn: c.titleEn,
+      titleRu: c.titleRu,
+      subtitleEn: `Garage Keypad Code · ${c.code}`,
+      subtitleRu: `Код гаража · ${c.code}`,
+      descEn: c.whereEn,
+      descRu: c.whereRu,
+      lat: c.lat,
+      lng: c.lng,
+      color: '#a855f7',
+      code: c.code,
+      pinLabel: c.pin,
+    };
+  }, []);
+
+  // Toggle collected state
+  const toggleDone = useCallback((storeId: string) => {
+    setDoneSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(storeId)) next.delete(storeId);
+      else next.add(storeId);
+      saveDoneSet(next);
+      return next;
+    });
+  }, []);
+
+  // Export / Import JSON progress
+  const handleExportProgress = () => {
+    const payload = {
+      app: 'LEONIDA_616',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      done: Array.from(doneSet),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `leonida-616-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(isRu ? `Экспортировано ${doneSet.size} отметок` : `Exported ${doneSet.size} items`);
+  };
+
+  const handleImportProgress = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.done) ? parsed.done : null;
+        if (!list) throw new Error('Invalid JSON');
+        const next = new Set<string>(list.filter((x: unknown) => typeof x === 'string'));
+        setDoneSet(next);
+        saveDoneSet(next);
+        showToast(isRu ? `Импортировано ${next.size} отметок` : `Imported ${next.size} items`);
+      } catch {
+        showToast(isRu ? 'Неверный формат файла JSON' : 'Invalid progress JSON file');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // Initialize Leaflet + PMTiles + Canvas Overlay once data loads
+  useEffect(() => {
+    if (!mapData || !vehData || !mapContainerRef.current || leafletMapRef.current) return;
+
+    const map = L.map(mapContainerRef.current, {
+      crs: L.CRS.Simple,
+      minZoom: 2,
+      maxZoom: 8,
+      zoomSnap: 1,
+      zoomDelta: 1,
+      wheelPxPerZoomLevel: 90,
+      zoomControl: false,
+      attributionControl: false,
+      preferCanvas: true,
+      maxBounds: [
+        [-272, -16],
+        [16, 272],
+      ],
+      maxBoundsViscosity: 0.75,
+    });
+    leafletMapRef.current = map;
+
+    const updateLoading = () => {
+      const busy = (pmNightRef.current?.active || 0) + (pmDayRef.current?.active || 0) > 0;
+      setTilesLoading(busy);
+    };
+
+    const pmNight = new PMTilesSource(PM_NIGHT_URL, updateLoading);
+    const pmDay = new PMTilesSource(PM_DAY_URL, updateLoading);
+    pmNightRef.current = pmNight;
+    pmDayRef.current = pmDay;
+
+    const nightLayer = createPMTileLayer(map, pmNight);
+    const dayLayer = createPMTileLayer(map, pmDay);
+    nightLayerRef.current = nightLayer;
+    dayLayerRef.current = dayLayer;
+    nightLayer.addTo(map);
+
+    // Default start over Vice City
+    map.setView([-132, 160], 4, { animate: false });
+    setZoomDisp(12);
+
+    // Canvas pin overlay
+    const overlay = new LeonidaCanvasOverlay(map, mapData.atlas.url, {
+      markers: mapData.markers,
+      curated: vehData.curated,
+      codes: vehData.codes,
+      catById,
+      enabledCats,
+      showCuratedLayer,
+      showCodesLayer,
+      doneSet,
+      hideDone,
+      searchQuery,
+      selectedStoreId: null,
+      hoveredStoreId: null,
+    });
+    canvasOverlayRef.current = overlay;
+
+    // Region vector labels group
+    const regGroup = L.layerGroup().addTo(map);
+    regionLabelsRef.current = regGroup;
+
+    const onZoom = () => {
+      const z = Math.round(map.getZoom());
+      setZoomDisp(z + 8);
+    };
+    map.on('zoomend', onZoom);
+
+    // Canvas pointer hit-testing (hover + click)
+    const container = map.getContainer();
+    const onMove = (ev: MouseEvent) => {
+      const hit = overlay.hitTest(ev.clientX, ev.clientY);
+      if (hit) {
+        container.style.cursor = 'pointer';
+        if (hoveredIdRef.current !== hit.storeId) {
+          hoveredIdRef.current = hit.storeId;
+          overlay.scheduleDraw();
+        }
+        let text = '';
+        let sub = '';
+        if (hit.curated) {
+          text = hit.curated.name;
+          sub = hit.curated.pin ? `#${hit.curated.pin}` : '';
+        } else if (hit.code) {
+          text = `${hit.code.code} · ${hit.code.titleEn}`;
+        } else if (hit.marker) {
+          text = hit.marker[5] || hit.marker[4];
+          const c = catById.get(hit.marker[1]);
+          sub = c ? c.ru : '';
+        }
+        setHoverTip({ x: hit.screenX, y: hit.screenY, text, sub });
+      } else {
+        container.style.cursor = '';
+        if (hoveredIdRef.current !== null) {
+          hoveredIdRef.current = null;
+          overlay.scheduleDraw();
+        }
+        setHoverTip(null);
+      }
+    };
+
+    const onClick = (ev: L.LeafletMouseEvent) => {
+      const orig = ev.originalEvent as MouseEvent;
+      const hit = overlay.hitTest(orig.clientX, orig.clientY);
+      if (hit) {
+        setHoverTip(null);
+        hoveredIdRef.current = null;
+        if (hit.curated) {
+          setSelection(buildSelectionFromCurated(hit.curated));
+          setInspectorOpen(true);
+        } else if (hit.code) {
+          setSelection(buildSelectionFromCode(hit.code));
+          setInspectorOpen(true);
+        } else if (hit.marker) {
+          setSelection(buildSelectionFromMarker(hit.marker));
+          setInspectorOpen(true);
+        }
+      }
+    };
+
+    container.addEventListener('mousemove', onMove);
+    map.on('click', onClick);
+
+    // Check URL deep-link (?pin=...)
+    const urlPin = new URLSearchParams(window.location.search).get('pin');
+    if (urlPin) {
+      if (urlPin.startsWith('v_')) {
+        const id = urlPin.slice(2);
+        const found = vehData.curated.find((v) => v.id === id);
+        if (found) {
+          setSelection(buildSelectionFromCurated(found));
+          setInspectorOpen(true);
+          map.setView([found.lat, found.lng], 7, { animate: false });
+          setZoomDisp(15);
+        }
+      } else if (urlPin.startsWith('m_')) {
+        const mid = Number(urlPin.slice(2));
+        const found = mapData.markers.find((mk) => mk[0] === mid);
+        if (found) {
+          setEnabledCats((prev) => new Set(prev).add(found[1]));
+          setSelection(buildSelectionFromMarker(found));
+          setInspectorOpen(true);
+          map.setView([found[2], found[3]], 7, { animate: false });
+          setZoomDisp(15);
+        }
+      }
+    }
+
+    return () => {
+      container.removeEventListener('mousemove', onMove);
+      map.off('click', onClick);
+      map.off('zoomend', onZoom);
+      overlay.destroy();
+      pmNight.clearCache();
+      pmDay.clearCache();
+      map.remove();
+      leafletMapRef.current = null;
+      canvasOverlayRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapData, vehData]);
+
+  // Sync region labels with language & zoom
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    const grp = regionLabelsRef.current;
+    if (!map || !grp || !mapData) return;
+
+    const rebuildLabels = () => {
+      grp.clearLayers();
+      const z = map.getZoom();
+      for (const r of mapData.regions) {
+        const visible = r.tier === 1 ? z >= 2 && z <= 5 : z >= 4 && z <= 7;
+        if (!visible) continue;
+        const label = isRu ? r.ru : r.en;
+        L.marker([r.lat, r.lng], {
+          interactive: false,
+          icon: L.divIcon({
+            className: `g6-dist-lbl t${r.tier}`,
+            html: label,
+            iconSize: [0, 0],
+          }),
+        }).addTo(grp);
+      }
+    };
+
+    rebuildLabels();
+    map.on('zoomend', rebuildLabels);
+    return () => {
+      map.off('zoomend', rebuildLabels);
+    };
+  }, [mapData, isRu]);
+
+  // Sync map theme (NOIR / NIGHT / DAY)
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    const nightL = nightLayerRef.current;
+    const dayL = dayLayerRef.current;
+    if (!map || !nightL || !dayL) return;
+    if (mapTheme === 'day') {
+      if (map.hasLayer(nightL)) map.removeLayer(nightL);
+      if (!map.hasLayer(dayL)) dayL.addTo(map);
+    } else {
+      if (map.hasLayer(dayL)) map.removeLayer(dayL);
+      if (!map.hasLayer(nightL)) nightL.addTo(map);
+    }
+  }, [mapTheme]);
+
+  // Sync Canvas Overlay whenever filter / done / selection changes
+  useEffect(() => {
+    if (!canvasOverlayRef.current || !mapData || !vehData) return;
+    canvasOverlayRef.current.updateState({
+      markers: mapData.markers,
+      curated: vehData.curated,
+      codes: vehData.codes,
+      catById,
+      enabledCats,
+      showCuratedLayer,
+      showCodesLayer,
+      doneSet,
+      hideDone,
+      searchQuery,
+      selectedStoreId: selection?.storeId || null,
+      hoveredStoreId: hoveredIdRef.current,
+    });
+  }, [
+    mapData,
+    vehData,
+    catById,
+    enabledCats,
+    showCuratedLayer,
+    showCodesLayer,
+    doneSet,
+    hideDone,
+    searchQuery,
+    selection,
+  ]);
+
+  // Resize map cleanly when switching back to Map tab
+  useEffect(() => {
+    if (activeTab === 'map' && leafletMapRef.current) {
+      window.setTimeout(() => {
+        leafletMapRef.current?.invalidateSize();
+        canvasOverlayRef.current?.scheduleDraw();
+      }, 60);
+    }
+  }, [activeTab]);
+
+  // Preset helpers
+  const applyPreset = (preset: string) => {
+    if (!mapData) return;
+    if (preset === 'exclusives') {
+      setShowCuratedLayer(true);
+      setShowCodesLayer(true);
+      setEnabledCats(new Set());
+      return;
+    }
+    if (preset === 'none') {
+      setShowCuratedLayer(false);
+      setShowCodesLayer(false);
+      setEnabledCats(new Set());
+      return;
+    }
+    if (preset === 'all') {
+      const s = new Set<number>();
+      for (const g of mapData.groups) for (const c of g.categories) s.add(c.id);
+      setEnabledCats(s);
+      setShowCuratedLayer(true);
+      setShowCodesLayer(true);
+      return;
+    }
+    const groupMatchers: Record<string, string[]> = {
+      cards: ['Trading Cards', 'Collectible Cards'],
+      collectibles: ['Collectibles', 'WAiNK Locations', 'AHOL Street Art'],
+      vehicles: ['Standout Vehicles'],
+      stunts: ['Stunts'],
+      robberies: ['Robberies', 'Illegal Operations'],
+      style: ['Style'],
+    };
+    const targets = groupMatchers[preset] || [];
+    const s = new Set<number>();
+    for (const g of mapData.groups) {
+      const gn = g.en.toLowerCase();
+      if (targets.some((t) => gn.includes(t.toLowerCase()))) {
+        for (const c of g.categories) s.add(c.id);
+      }
+      if (preset === 'cards') {
+        for (const c of g.categories) {
+          if (
+            g.en.toLowerCase().includes('card') ||
+            c.en.includes('Jack of Hearts') ||
+            c.en.includes('Nine1Nine') ||
+            c.en.includes('Vice City Flamingos') ||
+            c.en.includes('Ed Universe') ||
+            c.en.includes('Ratface')
+          ) {
+            s.add(c.id);
+          }
+        }
+      }
+    }
+    setEnabledCats(s);
+    setShowCuratedLayer(preset === 'vehicles');
+    setShowCodesLayer(preset === 'vehicles');
+  };
+
+  const toggleGroup = (groupId: number) => {
+    if (!mapData) return;
+    const grp = mapData.groups.find((g) => g.id === groupId);
+    if (!grp) return;
+    const ids = grp.categories.map((c) => c.id);
+    const allOn = ids.every((id) => enabledCats.has(id));
+    setEnabledCats((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (allOn) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleCat = (catId: number) => {
+    setEnabledCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(catId)) next.delete(catId);
+      else next.add(catId);
+      return next;
+    });
+  };
+
+  // Fly to any vehicle or code on the Map
+  const locateVehicleOnMap = (v: VehicleEntry) => {
+    setActiveTab('map');
+    if (v.curated) {
+      setShowCuratedLayer(true);
+      setSelection(buildSelectionFromCurated(v));
+    } else if (v.mapMarkerId && mapData) {
+      const mk = mapData.markers.find((m) => m[0] === v.mapMarkerId);
+      if (mk) {
+        setEnabledCats((prev) => new Set(prev).add(mk[1]));
+        setSelection(buildSelectionFromMarker(mk));
+      }
+    }
+    setInspectorOpen(true);
+    window.setTimeout(() => {
+      leafletMapRef.current?.invalidateSize();
+      leafletMapRef.current?.setView([v.lat, v.lng], 7, { animate: true });
+    }, 90);
+  };
+
+  const locateCodeOnMap = (c: GarageCodeEntry) => {
+    setActiveTab('map');
+    setShowCodesLayer(true);
+    setSelection(buildSelectionFromCode(c));
+    setInspectorOpen(true);
+    window.setTimeout(() => {
+      leafletMapRef.current?.invalidateSize();
+      leafletMapRef.current?.setView([c.lat, c.lng], 7, { animate: true });
+    }, 90);
+  };
+
+  // Filtered vehicles list for the Encyclopedia tab
+  const standoutCollections = useMemo(() => {
+    if (!vehData) return [];
+    const set = new Map<string, string>();
+    for (const v of vehData.standouts) {
+      set.set(v.collectionEn, v.collectionRu);
+    }
+    return Array.from(set.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [vehData]);
+
+  const filteredVehicles = useMemo(() => {
+    const q = vehSearch.trim().toLowerCase();
+    let list = allVehicles.filter((v) => {
+      if (vehFilter === 'exclusive' && v.section !== 'exclusive') return false;
+      if (vehFilter === 'moto' && v.kind !== 'moto' && v.section !== 'moto') return false;
+      if (vehFilter === 'yellow' && v.tracker !== 'yellow') return false;
+      if (vehFilter === 'red' && v.tracker !== 'red') return false;
+      if (vehFilter === 'water_air' && v.kind !== 'boat' && v.kind !== 'air') return false;
+      if (vehFilter === 'police' && v.kind !== 'police') return false;
+      if (vehFilter === 'standout' && v.curated) return false;
+      if (vehCollection !== 'all' && v.collectionEn !== vehCollection) return false;
+      if (hideDone) {
+        const sid = v.curated ? `v_${v.id}` : `m_${v.mapMarkerId}`;
+        if (doneSet.has(sid)) return false;
+      }
+      if (q) {
+        const hay = `${v.name} ${v.nameRu} ${v.proto} ${v.collectionEn} ${v.collectionRu} ${v.whereRu || ''} ${v.whereEn || ''} ${v.code || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (vehSort === 'speed') list = [...list].sort((a, b) => (b.speed || 0) - (a.speed || 0));
+    else if (vehSort === 'accel') list = [...list].sort((a, b) => (b.accel || 0) - (a.accel || 0));
+    else if (vehSort === 'hand') list = [...list].sort((a, b) => (b.hand || 0) - (a.hand || 0));
+    else if (vehSort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }, [allVehicles, vehFilter, vehCollection, vehSearch, vehSort, hideDone, doneSet]);
+
+  const totalMarkersCount = mapData?.markers.length || 4362;
+  const collectedMarkersCount = useMemo(() => {
+    let n = 0;
+    doneSet.forEach((id) => {
+      if (id.startsWith('m_') || id.startsWith('v_')) n++;
+    });
+    return n;
+  }, [doneSet]);
+
+  const cycleTheme = () => {
+    setMapTheme((t) => (t === 'noir' ? 'night' : t === 'night' ? 'day' : 'noir'));
+  };
+
+  const toggleLang = () => {
+    setLang((lang === 'ru' ? 'en' : 'ru') as Lang);
+  };
+
+  const handleShareSelection = () => {
+    if (!selection) return;
+    const url = `${window.location.origin}/gta6?pin=${encodeURIComponent(selection.storeId)}`;
+    copyText(url);
+    showToast(isRu ? 'Ссылка на точку скопирована!' : 'Pin link copied!');
+  };
+
+  const handleCopyCode = (code: string) => {
+    copyText(code);
+    showToast(isRu ? `Код ${code} скопирован` : `Code ${code} copied`);
+  };
+
+  const visibleCount = useMemo(() => {
+    if (!mapData) return 0;
+    let c = 0;
+    if (showCuratedLayer && vehData) c += vehData.curated.length;
+    if (enabledCats.size > 0) {
+      for (const cid of enabledCats) c += catCounts.get(cid) || 0;
+    }
+    return c;
+  }, [mapData, vehData, showCuratedLayer, enabledCats, catCounts]);
+
+  if (loadErr) {
+    return (
+      <div className="g6-root g6-loading-screen">
+        <div className="g6-load-box">
+          <h2>LEONIDA // 616</h2>
+          <p>{isRu ? 'Ошибка загрузки базы карты:' : 'Failed to load map database:'} {loadErr}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="g6-root">
+      {/* Subtle Vice Sunset top accent hairline */}
+      <div className="g6-vice-hairline" />
+
+      {/* ==================== TOP FLOATING HUD ==================== */}
+      <header className="g6-top-hud">
+        <div className="g6-hud-left">
+          <div className="g6-glass-pill g6-brand-pill">
+            {activeTab === 'map' && (
+              <button
+                className={`g6-drawer-toggle ${drawerOpen ? 'active' : ''}`}
+                onClick={() => setDrawerOpen((v) => !v)}
+                title={isRu ? 'Фильтры и коллекционки' : 'Filters & Collectibles'}
+              >
+                <Filter size={15} />
+              </button>
+            )}
+            <div className="g6-brand-mark">
+              <span className="g6-brand-616">LEONIDA</span>
+              <span className="g6-brand-slash">//</span>
+              <span className="g6-brand-num">616</span>
+            </div>
+            <div className="g6-pill-sep" />
+            <a
+              href={CREATOR_LINKS.twitch}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`g6-twitch-pill ${isTwitchLive ? 'live' : ''}`}
+              title="Twitch · solnechniyre6enok"
+            >
+              <FaTwitch size={13} />
+              <span>{isTwitchLive ? 'LIVE' : 'TWITCH'}</span>
+            </a>
+          </div>
+
+          {activeTab === 'map' && (
+            <div className="g6-glass-pill g6-search-pill">
+              <Search size={14} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isRu ? 'Поиск по 4 362 меткам и авто...' : 'Search 4,362 pins & vehicles...'}
+              />
+              {searchQuery && (
+                <button className="g6-clear-x" onClick={() => setSearchQuery('')} aria-label="Clear">
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="g6-hud-right">
+          <div className="g6-glass-pill g6-progress-pill" title={isRu ? 'Безлимитный трекер (PS5 / Xbox / ПК)' : 'Unlimited Free Tracker (PS5 / Xbox / PC)'}>
+            <span className="g6-prog-dot" />
+            <span className="g6-mono">
+              <b>{collectedMarkersCount}</b> / {totalMarkersCount}
+            </span>
+          </div>
+
+          <button className="g6-glass-pill g6-util-btn" onClick={toggleLang} title="Switch language RU / EN">
+            {lang.toUpperCase()}
+          </button>
+
+          {activeTab === 'map' && (
+            <button className="g6-glass-pill g6-util-btn" onClick={cycleTheme} title="Map style: NOIR / NIGHT / DAY">
+              {mapTheme.toUpperCase()}
+            </button>
+          )}
+
+          <button className="g6-glass-pill g6-support-btn" onClick={() => setSupportOpen(true)}>
+            <Heart size={13} />
+            <span>{isRu ? 'Донат' : 'Support'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* ==================== LIVE FULLSCREEN PMTILES MAP ==================== */}
+      <div
+        ref={mapContainerRef}
+        className={`g6-map-canvas theme-${mapTheme} ${activeTab !== 'map' ? 'g6-map-hidden' : ''}`}
+      />
+
+      {/* Canvas Hover Tooltip */}
+      {activeTab === 'map' && hoverTip && (
+        <div
+          className="g6-hover-tip"
+          style={{ left: hoverTip.x, top: hoverTip.y - 22 }}
+        >
+          <strong>{hoverTip.text}</strong>
+          {hoverTip.sub && <span>{hoverTip.sub}</span>}
+        </div>
+      )}
+
+      {/* ==================== LEFT FILTER & TRACKER DRAWER (MAP VIEW) ==================== */}
+      {activeTab === 'map' && mapData && (
+        <aside className={`g6-left-drawer ${drawerOpen ? '' : 'collapsed'}`}>
+          <div className="g6-drawer-head">
+            <div>
+              <span className="g6-eyebrow-sm">
+                {isRu ? 'ТРЕКЕР ЛЕОНИДЫ · PS5 / XBOX / ПК' : 'LEONIDA TRACKER · PS5 / XBOX / PC'}
+              </span>
+              <div className="g6-drawer-sub">
+                {isRu ? `Показано на карте: ${visibleCount}` : `Visible on map: ${visibleCount}`}
+              </div>
+            </div>
+            <button className="g6-icon-btn" onClick={() => setDrawerOpen(false)} aria-label="Collapse">
+              <X size={15} />
+            </button>
+          </div>
+
+          {/* Quick Presets */}
+          <div className="g6-preset-grid">
+            <button
+              className={`g6-preset-chip ${showCuratedLayer && enabledCats.size === 0 ? 'active' : ''}`}
+              onClick={() => applyPreset('exclusives')}
+            >
+              ★ {isRu ? 'Топ-45 Авто/Мото' : 'Top 45 Rides'}
+            </button>
+            <button className="g6-preset-chip" onClick={() => applyPreset('cards')}>
+              {isRu ? 'Карточки' : 'Cards'}
+            </button>
+            <button className="g6-preset-chip" onClick={() => applyPreset('collectibles')}>
+              {isRu ? 'Коллекционки' : 'Collectibles'}
+            </button>
+            <button className="g6-preset-chip" onClick={() => applyPreset('vehicles')}>
+              {isRu ? 'Все Standout (237)' : 'Standouts (237)'}
+            </button>
+            <button className="g6-preset-chip" onClick={() => applyPreset('stunts')}>
+              {isRu ? 'Трюки (397)' : 'Stunts (397)'}
+            </button>
+            <button className="g6-preset-chip" onClick={() => applyPreset('robberies')}>
+              {isRu ? 'Ограбления' : 'Robberies'}
+            </button>
+            <button className="g6-preset-chip" onClick={() => applyPreset('all')}>
+              {isRu ? 'Всё (4 362)' : 'All (4,362)'}
+            </button>
+            <button className="g6-preset-chip muted" onClick={() => applyPreset('none')}>
+              {isRu ? 'Скрыть всё' : 'Clear'}
+            </button>
+          </div>
+
+          {/* Curated Special Toggles + Hide Collected */}
+          <div className="g6-special-toggles">
+            <button
+              className={`g6-toggle-row ${showCuratedLayer ? 'on' : ''}`}
+              onClick={() => setShowCuratedLayer((v) => !v)}
+            >
+              <span className="g6-dot" style={{ background: '#ff2a6d' }} />
+              <span>{isRu ? 'Топ-45 Эксклюзивы и Мото (616)' : 'Top 45 Exclusives & Bikes (616)'}</span>
+              <span className="g6-cnt">45</span>
+            </button>
+            <button
+              className={`g6-toggle-row ${showCodesLayer ? 'on' : ''}`}
+              onClick={() => setShowCodesLayer((v) => !v)}
+            >
+              <span className="g6-dot" style={{ background: '#a855f7' }} />
+              <span>{isRu ? 'Коды секретных гаражей' : 'Secret Garage Codes'}</span>
+              <span className="g6-cnt">10</span>
+            </button>
+            <button
+              className={`g6-toggle-row ${hideDone ? 'on' : ''}`}
+              onClick={() => setHideDone((v) => !v)}
+            >
+              {hideDone ? <EyeOff size={13} /> : <Eye size={13} />}
+              <span>{isRu ? 'Скрыть отмеченные' : 'Hide collected'}</span>
+              <span className="g6-cnt">{collectedMarkersCount}</span>
+            </button>
+          </div>
+
+          {/* 16 Groups / 150 Categories Accordion */}
+          <div className="g6-groups-scroll">
+            {mapData.groups.map((g) => {
+              const gTotal = g.categories.reduce((acc, c) => acc + (catCounts.get(c.id) || 0), 0);
+              if (gTotal === 0) return null;
+              const gDone = g.categories.reduce((acc, c) => acc + (catDoneCounts.get(c.id) || 0), 0);
+              const activeCount = g.categories.filter((c) => enabledCats.has(c.id)).length;
+              const isExpanded = expandedGroups.has(g.id);
+
+              return (
+                <div key={g.id} className="g6-group-block">
+                  <div className="g6-group-hdr">
+                    <button
+                      className="g6-group-expand"
+                      onClick={() =>
+                        setExpandedGroups((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(g.id)) next.delete(g.id);
+                          else next.add(g.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      <span className="g6-dot" style={{ background: `#${g.color}` }} />
+                      <span className="g6-group-name">{isRu ? g.ru : g.en}</span>
+                    </button>
+                    <button
+                      className={`g6-group-pill ${activeCount > 0 ? 'on' : ''}`}
+                      onClick={() => toggleGroup(g.id)}
+                      title={isRu ? 'Вкл/выкл всю группу' : 'Toggle whole group'}
+                    >
+                      {gDone > 0 ? `${gDone}/` : ''}
+                      {gTotal}
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="g6-cat-list">
+                      {g.categories.map((c) => {
+                        const cnt = catCounts.get(c.id) || 0;
+                        if (cnt === 0) return null;
+                        const cDone = catDoneCounts.get(c.id) || 0;
+                        const on = enabledCats.has(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            className={`g6-cat-row ${on ? 'on' : ''}`}
+                            onClick={() => toggleCat(c.id)}
+                          >
+                            <span className="g6-dot sm" style={{ background: `#${c.color}` }} />
+                            <span className="g6-cat-name">{isRu ? c.ru : c.en}</span>
+                            <span className="g6-cat-cnt">
+                              {cDone > 0 ? `${cDone}/` : ''}
+                              {cnt}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Progress Save/Load Footer */}
+          <div className="g6-drawer-foot">
+            <button className="g6-foot-btn" onClick={handleExportProgress} title={isRu ? 'Сохранить прогресс в файл' : 'Export progress JSON'}>
+              <Download size={13} />
+              <span>{isRu ? 'Экспорт' : 'Export'}</span>
+            </button>
+            <button className="g6-foot-btn" onClick={() => fileImportRef.current?.click()} title={isRu ? 'Загрузить прогресс из файла' : 'Import progress JSON'}>
+              <Upload size={13} />
+              <span>{isRu ? 'Импорт' : 'Import'}</span>
+            </button>
+            <input
+              ref={fileImportRef}
+              type="file"
+              accept="application/json"
+              style={{ display: 'none' }}
+              onChange={handleImportProgress}
+            />
+            <button
+              className="g6-foot-btn danger"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    isRu
+                      ? `Сбросить все ${doneSet.size} отмеченных меток?`
+                      : `Reset all ${doneSet.size} checked items?`
+                  )
+                ) {
+                  const empty = new Set<string>();
+                  setDoneSet(empty);
+                  saveDoneSet(empty);
+                  showToast(isRu ? 'Прогресс сброшен' : 'Progress cleared');
+                }
+              }}
+              title={isRu ? 'Сбросить прогресс' : 'Reset progress'}
+            >
+              <RotateCcw size={13} />
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {/* ==================== RIGHT INSPECTOR CARD (MAP VIEW) ==================== */}
+      {activeTab === 'map' && (
+        <aside className={`g6-inspector ${inspectorOpen && selection ? '' : 'collapsed'}`}>
+          {selection && (
+            <>
+              <div className="g6-insp-head">
+                <div className="g6-insp-cat">
+                  <span className="g6-dot" style={{ background: selection.color }} />
+                  <span>{isRu ? selection.subtitleRu : selection.subtitleEn}</span>
+                </div>
+                <div className="g6-insp-head-acts">
+                  <button className="g6-icon-btn" onClick={handleShareSelection} title={isRu ? 'Поделиться точкой' : 'Share pin link'}>
+                    <Share2 size={14} />
+                  </button>
+                  <button className="g6-icon-btn" onClick={() => setInspectorOpen(false)} aria-label="Close">
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="g6-insp-scroll">
+                {selection.img && selection.img.trim().length > 0 && (
+                  <div
+                    className="g6-insp-photo"
+                    onClick={() =>
+                      setLightbox({
+                        img: selection.img!,
+                        title: isRu ? selection.titleRu : selection.titleEn,
+                        sub: isRu ? selection.subtitleRu : selection.subtitleEn,
+                      })
+                    }
+                  >
+                    <img src={selection.img} alt={selection.titleEn} />
+                    <span className="g6-photo-zoom-hint">
+                      <Maximize2 size={12} /> HD
+                    </span>
+                  </div>
+                )}
+
+                <div className="g6-insp-badges">
+                  {selection.pinLabel && <span className="g6-badge-pin">#{selection.pinLabel}</span>}
+                  {selection.vehicle && (
+                    <span className={`g6-badge-tr tr-${selection.vehicle.tracker}`}>
+                      {isRu ? selection.vehicle.trackerRu : selection.vehicle.trackerEn}
+                    </span>
+                  )}
+                  {selection.missable && (
+                    <span className="g6-badge-miss">{isRu ? 'МОЖНО ПРОПУСТИТЬ' : 'MISSABLE'}</span>
+                  )}
+                </div>
+
+                <h2 className="g6-insp-title">{isRu ? selection.titleRu : selection.titleEn}</h2>
+                {selection.vehicle?.proto && (
+                  <div className="g6-insp-proto">
+                    {isRu ? selection.vehicle.protoRu : selection.vehicle.proto}
+                  </div>
+                )}
+
+                {/* Vehicle Stats Bars */}
+                {selection.vehicle && (selection.vehicle.speed > 0 || selection.vehicle.accel > 0) && (
+                  <div className="g6-stats-box">
+                    {[
+                      { k: isRu ? 'СКОРОСТЬ' : 'SPEED', v: selection.vehicle.speed, c: '#ff2a6d' },
+                      { k: isRu ? 'РАЗГОН' : 'ACCEL', v: selection.vehicle.accel, c: '#ffb703' },
+                      { k: isRu ? 'РУЛЁЖКА' : 'HANDLING', v: selection.vehicle.hand, c: '#00f0ff' },
+                      ...(selection.vehicle.offroad > 0
+                        ? [{ k: isRu ? 'ОФФРОУД' : 'OFF-ROAD', v: selection.vehicle.offroad, c: '#a855f7' }]
+                        : []),
+                    ].map((s) => (
+                      <div key={s.k} className="g6-stat-row">
+                        <span>{s.k}</span>
+                        <div className="g6-stat-track">
+                          <div className="g6-stat-fill" style={{ width: `${Math.min(100, s.v * 10)}%`, background: s.c }} />
+                        </div>
+                        <b>{s.v.toFixed(1)}</b>
+                      </div>
+                    ))}
+                    {(selection.vehicle.reg || selection.vehicle.sell) && (
+                      <div className="g6-econ-row">
+                        {selection.vehicle.reg && (
+                          <div>
+                            <small>{isRu ? 'РЕГИСТРАЦИЯ' : 'REGISTRATION'}</small>
+                            <strong>{selection.vehicle.reg}</strong>
+                          </div>
+                        )}
+                        {selection.vehicle.sell && selection.vehicle.sell !== '—' && (
+                          <div>
+                            <small>{isRu ? 'ПРОДАЖА' : 'SELL'}</small>
+                            <strong>{selection.vehicle.sell}</strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Location & Guide */}
+                {(selection.whereRu || selection.whereEn || selection.descRu || selection.descEn) && (
+                  <div className="g6-guide-box">
+                    {(selection.whereRu || selection.whereEn) && (
+                      <div className="g6-where-line">
+                        <Compass size={13} />
+                        <strong>{isRu ? selection.whereRu : selection.whereEn}</strong>
+                      </div>
+                    )}
+                    {renderFormattedDesc(isRu ? selection.descRu : selection.descEn)}
+                  </div>
+                )}
+
+                {/* Garage Keypad Code */}
+                {selection.code && (
+                  <button className="g6-code-pill-btn" onClick={() => handleCopyCode(selection.code!)}>
+                    <KeyRound size={14} />
+                    <span>{isRu ? 'КОД ГАРАЖА:' : 'KEYPAD CODE:'}</span>
+                    <b>{selection.code}</b>
+                    <Copy size={13} />
+                  </button>
+                )}
+
+                {/* Primary Actions */}
+                <div className="g6-insp-actions">
+                  <button
+                    className={`g6-btn-check ${doneSet.has(selection.storeId) ? 'done' : ''}`}
+                    onClick={() => toggleDone(selection.storeId)}
+                  >
+                    <Check size={15} />
+                    <span>
+                      {doneSet.has(selection.storeId)
+                        ? isRu
+                          ? 'Отмечено как собранное'
+                          : 'Collected'
+                        : isRu
+                          ? 'Отметить собранным'
+                          : 'Mark Collected'}
+                    </span>
+                  </button>
+                  <button
+                    className="g6-btn-zoom"
+                    onClick={() => leafletMapRef.current?.setView([selection.lat, selection.lng], 8, { animate: true })}
+                    title={isRu ? 'Приблизить максимум (Z16)' : 'Zoom to max (Z16)'}
+                  >
+                    <Crosshair size={15} />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </aside>
+      )}
+
+      {/* ==================== MAP ZOOM CONTROLS (BOTTOM LEFT) ==================== */}
+      {activeTab === 'map' && (
+        <div className="g6-zoom-stack">
+          <button className="g6-zbtn" onClick={() => leafletMapRef.current?.zoomIn()} aria-label="Zoom in">
+            <Plus size={15} />
+          </button>
+          <div className={`g6-zval ${tilesLoading ? 'loading' : ''}`}>Z{zoomDisp}</div>
+          <button className="g6-zbtn" onClick={() => leafletMapRef.current?.zoomOut()} aria-label="Zoom out">
+            <Minus size={15} />
+          </button>
+          <button
+            className="g6-zbtn"
+            onClick={() => leafletMapRef.current?.setView([-132, 160], 4, { animate: true })}
+            title={isRu ? 'Центр Вайс-Сити' : 'Center Vice City'}
+          >
+            VC
+          </button>
+          <button className="g6-zbtn" onClick={() => setHelpOpen(true)} title={isRu ? 'Памятка по трекерам' : 'Tracker Guide'}>
+            <HelpCircle size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* ==================== VEHICLES ENCYCLOPEDIA TAB ==================== */}
+      {activeTab === 'vehicles' && vehData && (
+        <div className="g6-page-scroll">
+          <div className="g6-veh-wrap">
+            <div className="g6-veh-hero">
+              <div>
+                <span className="g6-eyebrow-sm">
+                  {isRu ? 'ПОЛНАЯ БАЗА ТРАНСПОРТА ЛЕОНИДЫ · HD ФОТО' : 'COMPLETE LEONIDA VEHICLE DATABASE · HD STUDIO RENDERS'}
+                </span>
+                <h1>
+                  {isRu ? 'ЭКСКЛЮЗИВЫ, МОТО И STANDOUT' : 'EXCLUSIVES, BIKES & STANDOUTS'}{' '}
+                  <span className="g6-grad-text">({allVehicles.length})</span>
+                </h1>
+              </div>
+
+              <div className="g6-veh-controls">
+                <div className="g6-veh-search">
+                  <Search size={14} />
+                  <input
+                    type="text"
+                    value={vehSearch}
+                    onChange={(e) => setVehSearch(e.target.value)}
+                    placeholder={isRu ? 'Поиск авто, байка, прототипа...' : 'Search car, bike, model...'}
+                  />
+                </div>
+                <select
+                  className="g6-select"
+                  value={vehSort}
+                  onChange={(e) => setVehSort(e.target.value as VehicleSortKey)}
+                >
+                  <option value="featured">{isRu ? 'Сортировка: По умолчанию' : 'Sort: Featured'}</option>
+                  <option value="speed">{isRu ? 'По макс. скорости' : 'Top Speed'}</option>
+                  <option value="accel">{isRu ? 'По разгону' : 'Acceleration'}</option>
+                  <option value="hand">{isRu ? 'По управляемости' : 'Handling'}</option>
+                  <option value="name">{isRu ? 'По названию (A–Z)' : 'Name (A–Z)'}</option>
+                </select>
+                <select
+                  className="g6-select"
+                  value={vehCollection}
+                  onChange={(e) => setVehCollection(e.target.value)}
+                >
+                  <option value="all">{isRu ? 'Все коллекции' : 'All Collections'}</option>
+                  {standoutCollections.map(([en, ru]) => (
+                    <option key={en} value={en}>
+                      {isRu ? ru : en}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="g6-veh-tabs">
+              {[
+                { k: 'all', label: isRu ? `Все (${allVehicles.length})` : `All (${allVehicles.length})`, icon: <Layers size={13} /> },
+                { k: 'exclusive', label: isRu ? 'Топ-Эксклюзивы (20)' : 'Top Exclusives (20)', icon: <Sparkles size={13} /> },
+                { k: 'moto', label: isRu ? 'Мотоциклы (31)' : 'Motorcycles (31)', icon: <Bike size={13} /> },
+                { k: 'yellow', label: isRu ? 'Жёлтый трекер' : 'Yellow Tracker', icon: <Car size={13} /> },
+                { k: 'red', label: isRu ? 'Красный трекер' : 'Red Tracker', icon: <Car size={13} /> },
+                { k: 'water_air', label: isRu ? 'Лодки и авиация' : 'Boats & Aircraft', icon: <Ship size={13} /> },
+                { k: 'police', label: isRu ? 'Полиция' : 'Law & Order', icon: <Shield size={13} /> },
+                { k: 'standout', label: isRu ? 'Standout / Редкие' : 'Standout / Rare', icon: <Compass size={13} /> },
+              ].map((tb) => (
+                <button
+                  key={tb.k}
+                  className={`g6-vtab ${vehFilter === tb.k ? 'active' : ''}`}
+                  onClick={() => {
+                    setVehFilter(tb.k as VehicleFilterKey);
+                    setVehCollection('all');
+                  }}
+                >
+                  {tb.icon}
+                  <span>{tb.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="g6-veh-grid">
+              {filteredVehicles.map((v) => {
+                const sid = v.curated ? `v_${v.id}` : `m_${v.mapMarkerId}`;
+                const isDone = doneSet.has(sid);
+                return (
+                  <article key={v.id} className={`g6-vcard ${isDone ? 'done' : ''}`}>
+                    <div
+                      className="g6-vcard-img"
+                      onClick={() =>
+                        v.img &&
+                        setLightbox({
+                          img: v.img,
+                          title: isRu ? v.nameRu : v.name,
+                          sub: isRu ? v.collectionRu : v.collectionEn,
+                        })
+                      }
+                    >
+                      {v.img ? (
+                        <img src={v.img} alt={v.name} loading="lazy" />
+                      ) : (
+                        <div className="g6-vcard-placeholder">
+                          <Car size={32} />
+                          <span>{isRu ? v.collectionRu : v.collectionEn}</span>
+                        </div>
+                      )}
+                      <div className="g6-vcard-overlay-top">
+                        {v.pin && <span className="g6-badge-pin">#{v.pin}</span>}
+                        <span className={`g6-badge-tr tr-${v.tracker}`}>
+                          {isRu ? v.trackerRu : v.trackerEn}
+                        </span>
+                      </div>
+                      {v.missable && (
+                        <span className="g6-vcard-miss">{isRu ? 'МОЖНО ПРОПУСТИТЬ' : 'MISSABLE'}</span>
+                      )}
+                    </div>
+
+                    <div className="g6-vcard-body">
+                      <div className="g6-vcard-coll">{isRu ? v.collectionRu : v.collectionEn}</div>
+                      <h3>{isRu ? v.nameRu : v.name}</h3>
+                      {v.proto && <div className="g6-vcard-proto">{isRu ? v.protoRu : v.proto}</div>}
+
+                      {(v.speed > 0 || v.accel > 0) && (
+                        <div className="g6-mini-stats">
+                          <div>
+                            <small>SPD</small>
+                            <b>{v.speed.toFixed(1)}</b>
+                          </div>
+                          <div>
+                            <small>ACC</small>
+                            <b>{v.accel.toFixed(1)}</b>
+                          </div>
+                          <div>
+                            <small>HND</small>
+                            <b>{v.hand.toFixed(1)}</b>
+                          </div>
+                          {v.reg && (
+                            <div className="reg">
+                              <small>{isRu ? 'РЕГ' : 'REG'}</small>
+                              <b>{v.reg}</b>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="g6-vcard-desc">
+                        {(isRu ? v.whereRu || v.descRu : v.whereEn || v.descEn).replace(/\*\*/g, '').slice(0, 145)}
+                        {(isRu ? v.whereRu || v.descRu : v.whereEn || v.descEn).length > 145 ? '…' : ''}
+                      </p>
+
+                      <div className="g6-vcard-foot">
+                        <button className="g6-vc-btn primary" onClick={() => locateVehicleOnMap(v)}>
+                          <MapIcon size={13} />
+                          <span>{isRu ? 'На карте' : 'On Map'}</span>
+                        </button>
+                        {v.code && (
+                          <button className="g6-vc-btn code" onClick={() => handleCopyCode(v.code!)}>
+                            <KeyRound size={12} />
+                            <span>{v.code}</span>
+                          </button>
+                        )}
+                        <button
+                          className={`g6-vc-btn check ${isDone ? 'done' : ''}`}
+                          onClick={() => toggleDone(sid)}
+                          title={isRu ? 'Отметить в гараже' : 'Mark in garage'}
+                        >
+                          <Check size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== GARAGE CODES VAULT TAB ==================== */}
+      {activeTab === 'codes' && vehData && (
+        <div className="g6-page-scroll">
+          <div className="g6-codes-wrap">
+            <span className="g6-eyebrow-sm">
+              {isRu ? 'ВСЕ СЕКРЕТНЫЕ КЕЙПАДЫ И ЗАПЕРТЫЕ ГАРАЖИ' : 'ALL SECRET KEYPADS & LOCKED GARAGES'}
+            </span>
+            <h1>
+              {isRu ? 'КОДЫ ГАРАЖЕЙ ЛЕОНИДЫ' : 'LEONIDA GARAGE CODES'}{' '}
+              <span className="g6-grad-text">({vehData.codes.length})</span>
+            </h1>
+
+            <div className="g6-codes-grid">
+              {vehData.codes.map((c) => (
+                <div key={c.code} className="g6-code-card">
+                  <div className="g6-code-top">
+                    <button className="g6-code-digits" onClick={() => handleCopyCode(c.code)}>
+                      <span>{c.code}</span>
+                      <Copy size={14} />
+                    </button>
+                    <span className={`g6-badge-tr tr-${c.tracker}`}>
+                      {c.tracker === 'none'
+                        ? isRu
+                          ? 'Без трекера'
+                          : 'No Tracker'
+                        : c.tracker === 'yellow'
+                          ? isRu
+                            ? 'Жёлтый'
+                            : 'Yellow'
+                          : isRu
+                            ? 'Красный'
+                            : 'Red'}
+                    </span>
+                  </div>
+                  <h3>{isRu ? c.titleRu : c.titleEn}</h3>
+                  <p>{isRu ? c.whereRu : c.whereEn}</p>
+                  <button className="g6-vc-btn primary" onClick={() => locateCodeOnMap(c)}>
+                    <MapIcon size={13} />
+                    <span>{isRu ? 'Показать гараж на карте' : 'Show Garage on Map'}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 616 PC MODPACK TAB ==================== */}
+      {activeTab === 'modpack' && (
+        <ModpackShowcase
+          lang={lang as Lang}
+          isTwitchLive={isTwitchLive}
+          onOpenSupport={() => setSupportOpen(true)}
+        />
+      )}
+
+      {/* ==================== FLOATING BOTTOM LIQUID-GLASS DOCK ==================== */}
+      <nav className="g6-bottom-dock-wrap" aria-label="Primary navigation">
+        <div className="g6-bottom-dock">
+          <button
+            className={`g6-dock-item ${activeTab === 'map' ? 'active' : ''}`}
+            onClick={() => setActiveTab('map')}
+          >
+            <MapIcon size={16} />
+            <span>{isRu ? 'КАРТА' : 'MAP'}</span>
+          </button>
+          <button
+            className={`g6-dock-item ${activeTab === 'vehicles' ? 'active' : ''}`}
+            onClick={() => setActiveTab('vehicles')}
+          >
+            <Car size={16} />
+            <span>{isRu ? 'ТРАНСПОРТ' : 'VEHICLES'}</span>
+            <em className="g6-dock-badge">{allVehicles.length || 274}</em>
+          </button>
+          <button
+            className={`g6-dock-item ${activeTab === 'codes' ? 'active' : ''}`}
+            onClick={() => setActiveTab('codes')}
+          >
+            <KeyRound size={16} />
+            <span>{isRu ? 'КОДЫ' : 'CODES'}</span>
+          </button>
+          <button
+            className={`g6-dock-item modpack ${activeTab === 'modpack' ? 'active' : ''}`}
+            onClick={() => setActiveTab('modpack')}
+          >
+            <Package size={16} />
+            <span>{isRu ? 'МОДПАК' : 'MODPACK'}</span>
+            <em className="g6-dock-badge hot">PC</em>
+          </button>
+
+          <div className="g6-dock-sep" />
+
+          <a
+            href={CREATOR_LINKS.telegram}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="g6-dock-social"
+            title="Telegram"
+          >
+            <FaTelegram size={15} />
+          </a>
+          <a
+            href={CREATOR_LINKS.twitch}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`g6-dock-social ${isTwitchLive ? 'live' : ''}`}
+            title="Twitch"
+          >
+            <FaTwitch size={15} />
+          </a>
+        </div>
+      </nav>
+
+      {/* ==================== MODALS ==================== */}
+      <SupportModal
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        lang={lang as Lang}
+        isTwitchLive={isTwitchLive}
+      />
+
+      {lightbox && (
+        <div className="g6-modal-backdrop" onClick={(e) => e.target === e.currentTarget && setLightbox(null)}>
+          <div className="g6-lightbox-card">
+            <img src={lightbox.img} alt={lightbox.title} />
+            <div className="g6-lightbox-foot">
+              <div>
+                <strong>{lightbox.title}</strong>
+                <span>{lightbox.sub}</span>
+              </div>
+              <button className="g6-icon-btn" onClick={() => setLightbox(null)}>
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {helpOpen && (
+        <div className="g6-modal-backdrop" onClick={(e) => e.target === e.currentTarget && setHelpOpen(false)}>
+          <div className="g6-modal-card g6-help-modal">
+            <div className="g6-modal-head">
+              <div className="g6-modal-title-wrap">
+                <HelpCircle size={17} className="g6-accent-pink" />
+                <span>{isRu ? 'ПАМЯТКА ПО ТРЕКЕРАМ И WAiNK' : 'TRACKER & WAiNK CHEATSHEET'}</span>
+              </div>
+              <button className="g6-icon-btn" onClick={() => setHelpOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="g6-help-grid">
+              <div className="g6-help-box">
+                <h4>{isRu ? 'Сканер WAiNK (↑ + R1 / RB)' : 'WAiNK Scanner (↑ + R1 / RB)'}</h4>
+                <p>
+                  {isRu
+                    ? 'Достань телефон, зажми R1/RB и наведи на машину или байк — сразу покажет замок, трекер и стоимость регистрации.'
+                    : 'Pull out your phone, hold R1/RB and aim at any car or bike to reveal lock state, tracker tier, and registration cost.'}
+                </p>
+              </div>
+              <div className="g6-help-box" style={{ borderLeftColor: '#ffffff' }}>
+                <h4>{isRu ? 'Без трекера (None)' : 'No Tracker (None)'}</h4>
+                <p>
+                  {isRu
+                    ? 'Не палят копам — сразу гони в ближайший Pay ’n’ Spray и регистрируй. Почти все топовые байки и эксклюзивы без трекера.'
+                    : 'Zero police alerts — drive straight to any Pay ’n’ Spray to register. Most top bikes & quest exclusives have no tracker.'}
+                </p>
+              </div>
+              <div className="g6-help-box" style={{ borderLeftColor: '#ffb703' }}>
+                <h4>{isRu ? 'Жёлтый трекер (Standard)' : 'Yellow Tracker (Standard)'}</h4>
+                <p>
+                  {isRu
+                    ? 'Снимается с Главы 3 в любом Pay ’n’ Spray (нужен свободный слот в гараже). Не паркуйся рядом с полицией.'
+                    : 'Removable from Chapter 3 at any Pay ’n’ Spray (requires a free garage slot). Avoid idling near cops.'}
+                </p>
+              </div>
+              <div className="g6-help-box" style={{ borderLeftColor: '#ff2a6d' }}>
+                <h4>{isRu ? 'Красный трекер (Advanced)' : 'Red Tracker (Advanced)'}</h4>
+                <p>
+                  {isRu
+                    ? 'Если сбросить скорость или выйти на ~5 сек — кидает маяк полиции. Снятие открывается после ветки Рэнди и «¡Dale Mamba!».'
+                    : 'Slowing down or stepping out for ~5s alerts police immediately. Removal unlocks after Randy’s arc & “¡Dale Mamba!”.'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && <div className="g6-toast">{toast}</div>}
+    </div>
+  );
+}
