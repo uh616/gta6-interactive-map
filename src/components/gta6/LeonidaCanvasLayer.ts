@@ -29,6 +29,7 @@ export interface HitResult {
 interface DrawnItem {
   kind: 'marker' | 'curated' | 'code';
   storeId: string;
+  /** X/Y relative to canvas origin (this.boundsMin) */
   x: number;
   y: number;
   r: number;
@@ -37,8 +38,15 @@ interface DrawnItem {
   code?: GarageCodeEntry;
 }
 
+interface InternalLeafletMap extends L.Map {
+  _animatingZoom?: boolean;
+  _getNewPixelOrigin: (center: L.LatLngExpression, zoom?: number) => L.Point;
+}
+
+const PADDING = 0.25;
+
 export class LeonidaCanvasOverlay {
-  private map: L.Map;
+  private map: InternalLeafletMap;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private atlasImg: HTMLImageElement | null = null;
@@ -47,12 +55,22 @@ export class LeonidaCanvasOverlay {
   private drawn: DrawnItem[] = [];
   private rafId = 0;
 
+  // Native Leaflet L.Renderer-style transform tracking for zero-jitter smooth zoom & pan
+  private drawnCenter: L.LatLng;
+  private drawnZoom: number;
+  private boundsMin: L.Point = L.point(0, 0);
+  private canvasCssW = 0;
+  private canvasCssH = 0;
+
   constructor(map: L.Map, atlasUrl: string, initialState: CanvasRenderState) {
-    this.map = map;
+    this.map = map as InternalLeafletMap;
     this.state = initialState;
+    this.drawnCenter = map.getCenter();
+    this.drawnZoom = map.getZoom();
 
     const canvas = document.createElement('canvas');
-    canvas.className = 'gta6-canvas-pins';
+    // 'leaflet-zoom-animated' lets Leaflet's CSS cubic-bezier zoom transition animate the canvas 1:1 with tiles!
+    canvas.className = 'gta6-canvas-pins leaflet-zoom-animated';
     canvas.style.position = 'absolute';
     canvas.style.top = '0';
     canvas.style.left = '0';
@@ -76,12 +94,55 @@ export class LeonidaCanvasOverlay {
     img.src = atlasUrl;
     this.atlasImg = img;
 
-    map.on('move zoom viewreset resize zoomend moveend', this.onMapMove);
-    this.scheduleDraw();
+    map.on('zoomanim', this.onZoomAnim);
+    map.on('zoom', this.onZoom);
+    map.on('move', this.onPan);
+    map.on('moveend zoomend viewreset resize', this.onSettle);
+    this.draw();
   }
 
-  private onMapMove = () => {
-    this.scheduleDraw();
+  private updateTransform(center: L.LatLng, zoom: number) {
+    const scale = this.map.getZoomScale(zoom, this.drawnZoom);
+    const viewHalf = this.map.getSize().multiplyBy(0.5 + PADDING);
+    const currentCenterPoint = this.map.project(this.drawnCenter, zoom);
+    const topLeftOffset = viewHalf
+      .multiplyBy(-scale)
+      .add(currentCenterPoint)
+      .subtract(this.map._getNewPixelOrigin(center, zoom));
+
+    L.DomUtil.setTransform(this.canvas, topLeftOffset, scale);
+  }
+
+  private onZoomAnim = (ev: L.ZoomAnimEvent) => {
+    this.updateTransform(ev.center, ev.zoom);
+  };
+
+  private onZoom = () => {
+    this.updateTransform(this.map.getCenter(), this.map.getZoom());
+  };
+
+  /** During drag, GPU translates overlayPane smoothly at 120fps; only redraw if dragged past our 25% buffer! */
+  private onPan = () => {
+    if (this.map._animatingZoom) return;
+    const size = this.map.getSize();
+    const curTopLeft = this.map.containerPointToLayerPoint([0, 0]);
+    const marginX = size.x * PADDING;
+    const marginY = size.y * PADDING;
+    const dx = curTopLeft.x - (this.boundsMin.x + marginX);
+    const dy = curTopLeft.y - (this.boundsMin.y + marginY);
+    if (Math.abs(dx) > marginX * 0.82 || Math.abs(dy) > marginY * 0.82) {
+      this.draw();
+    }
+  };
+
+  /** Synchronous sharp Retina redraw immediately on zoomend/moveend — zero 1-frame snap! */
+  private onSettle = () => {
+    if (this.map._animatingZoom) return;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.draw();
   };
 
   public updateState(next: CanvasRenderState) {
@@ -90,52 +151,70 @@ export class LeonidaCanvasOverlay {
   }
 
   public scheduleDraw() {
-    if (this.rafId) return;
+    if (this.rafId || this.map._animatingZoom) return;
     this.rafId = requestAnimationFrame(() => {
       this.rafId = 0;
-      this.draw();
+      if (!this.map._animatingZoom) this.draw();
     });
   }
 
   public hitTest(clientX: number, clientY: number): HitResult | null {
+    if (this.map._animatingZoom) return null;
     const rect = this.map.getContainer().getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    // Iterate top-to-bottom (last drawn = highest visual priority)
+    const cx = clientX - rect.left;
+    const cy = clientY - rect.top;
+    const lp = this.map.containerPointToLayerPoint([cx, cy]);
+    const x = lp.x - this.boundsMin.x;
+    const y = lp.y - this.boundsMin.y;
+
     for (let i = this.drawn.length - 1; i >= 0; i--) {
       const it = this.drawn[i];
       const dx = x - it.x;
       const dy = y - it.y;
       const hitR = it.r + 5;
       if (dx * dx + dy * dy <= hitR * hitR) {
+        const screenPt = this.map.layerPointToContainerPoint([it.x + this.boundsMin.x, it.y + this.boundsMin.y]);
         return {
           kind: it.kind,
           storeId: it.storeId,
           marker: it.marker,
           curated: it.curated,
           code: it.code,
-          screenX: it.x,
-          screenY: it.y,
+          screenX: screenPt.x,
+          screenY: screenPt.y,
         };
       }
     }
     return null;
   }
 
-  private draw() {
+  public draw() {
+    if (this.map._animatingZoom) return;
+
     const size = this.map.getSize();
+    if (size.x <= 0 || size.y <= 0) return;
+
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = size.x;
-    const h = size.y;
+    const min = this.map.containerPointToLayerPoint(size.multiplyBy(-PADDING)).round();
+    const w = Math.round(size.x * (1 + PADDING * 2));
+    const h = Math.round(size.y * (1 + PADDING * 2));
 
-    const topLeft = this.map.containerPointToLayerPoint([0, 0]);
-    L.DomUtil.setPosition(this.canvas, topLeft);
+    this.boundsMin = min;
+    this.drawnCenter = this.map.getCenter();
+    this.drawnZoom = this.map.getZoom();
 
-    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
-      this.canvas.width = Math.round(w * dpr);
-      this.canvas.height = Math.round(h * dpr);
+    // Resets any zoomanim scale back to exact 1:1 translate3d(min.x, min.y, 0)
+    L.DomUtil.setPosition(this.canvas, min);
+
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH || this.canvasCssW !== w || this.canvasCssH !== h) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
       this.canvas.style.width = `${w}px`;
       this.canvas.style.height = `${h}px`;
+      this.canvasCssW = w;
+      this.canvasCssH = h;
     }
 
     const ctx = this.ctx;
@@ -158,11 +237,11 @@ export class LeonidaCanvasOverlay {
       hoveredStoreId,
     } = this.state;
 
-    const zoom = this.map.getZoom();
+    const zoom = this.drawnZoom;
     const q = searchQuery.trim().toLowerCase();
     const pad = 34;
 
-    // 1. Draw MapGenie Collectible / POI markers (4,362 total, viewport-culled!)
+    // 1. Draw Collectible / POI / Event / Easter Egg markers (4,772 total, viewport-culled!)
     const baseR = zoom >= 6 ? 14 : zoom >= 4 ? 11.5 : 9;
     const drawIcons = this.atlasReady && this.atlasImg && zoom >= 3;
 
@@ -179,8 +258,10 @@ export class LeonidaCanvasOverlay {
         const isDone = doneSet.has(sid);
         if (hideDone && isDone && sid !== selectedStoreId) continue;
 
-        const pt = this.map.latLngToContainerPoint([m[2], m[3]]);
-        if (pt.x < -pad || pt.y < -pad || pt.x > w + pad || pt.y > h + pad) continue;
+        const lp = this.map.latLngToLayerPoint([m[2], m[3]]);
+        const px = lp.x - min.x;
+        const py = lp.y - min.y;
+        if (px < -pad || py < -pad || px > w + pad || py > h + pad) continue;
 
         const cat = catById.get(cid);
         const col = cat ? `#${cat.color}` : '#ff2a6d';
@@ -191,42 +272,38 @@ export class LeonidaCanvasOverlay {
         ctx.save();
         if (isDone && !isSel) ctx.globalAlpha = 0.32;
 
-        // Selection halo
         if (isSel) {
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, r + 6, 0, Math.PI * 2);
+          ctx.arc(px, py, r + 6, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(255, 42, 109, 0.28)';
           ctx.fill();
         }
 
-        // Obsidian pill circle
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fillStyle = isSel ? '#ffffff' : 'rgba(6, 7, 12, 0.90)';
         ctx.fill();
         ctx.lineWidth = isSel ? 2.2 : 1.5;
         ctx.strokeStyle = isSel ? '#ff2a6d' : col;
         ctx.stroke();
 
-        // Crisp atlas sprite or colored dot
         if (drawIcons && cat && this.atlasImg) {
           const [sx, sy, sw, sh] = cat.rect;
           const drawSz = r * 1.32;
           if (isSel && sy < 1452) ctx.filter = 'invert(1)';
-          ctx.drawImage(this.atlasImg, sx, sy, sw, sh, pt.x - drawSz / 2, pt.y - drawSz / 2, drawSz, drawSz);
+          ctx.drawImage(this.atlasImg, sx, sy, sw, sh, px - drawSz / 2, py - drawSz / 2, drawSz, drawSz);
           if (isSel && sy < 1452) ctx.filter = 'none';
         } else {
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, Math.max(3, r * 0.36), 0, Math.PI * 2);
+          ctx.arc(px, py, Math.max(3, r * 0.36), 0, Math.PI * 2);
           ctx.fillStyle = isSel ? '#050508' : col;
           ctx.fill();
         }
 
-        // Done check badge
         if (isDone) {
           ctx.globalAlpha = 1;
           ctx.beginPath();
-          ctx.arc(pt.x + r * 0.65, pt.y - r * 0.65, 4.5, 0, Math.PI * 2);
+          ctx.arc(px + r * 0.65, py - r * 0.65, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = '#10b981';
           ctx.fill();
           ctx.strokeStyle = '#050508';
@@ -235,11 +312,11 @@ export class LeonidaCanvasOverlay {
         }
 
         ctx.restore();
-        this.drawn.push({ kind: 'marker', storeId: sid, x: pt.x, y: pt.y, r, marker: m });
+        this.drawn.push({ kind: 'marker', storeId: sid, x: px, y: py, r, marker: m });
       }
     }
 
-    // 2. Draw Curated Top-45 Exclusive Vehicles & Fastest Bikes (distinct luxury neon badges on top!)
+    // 2. Draw Curated Top-45 Exclusive Vehicles & Fastest Bikes
     if (showCuratedLayer) {
       for (let i = 0; i < curated.length; i++) {
         const v = curated[i];
@@ -251,8 +328,10 @@ export class LeonidaCanvasOverlay {
         const isDone = doneSet.has(sid);
         if (hideDone && isDone && sid !== selectedStoreId) continue;
 
-        const pt = this.map.latLngToContainerPoint([v.lat, v.lng]);
-        if (pt.x < -pad || pt.y < -pad || pt.x > w + pad || pt.y > h + pad) continue;
+        const lp = this.map.latLngToLayerPoint([v.lat, v.lng]);
+        const px = lp.x - min.x;
+        const py = lp.y - min.y;
+        if (px < -pad || py < -pad || px > w + pad || py > h + pad) continue;
 
         const isSel = sid === selectedStoreId;
         const isHov = sid === hoveredStoreId;
@@ -282,8 +361,8 @@ export class LeonidaCanvasOverlay {
           ctx.shadowBlur = 10;
         }
 
-        const rx = pt.x - pillW / 2;
-        const ry = pt.y - pillH / 2;
+        const rx = px - pillW / 2;
+        const ry = py - pillH / 2;
         const rad = pillH / 2;
 
         ctx.beginPath();
@@ -294,18 +373,16 @@ export class LeonidaCanvasOverlay {
         ctx.strokeStyle = isSel ? '#ff2a6d' : accent;
         ctx.stroke();
 
-        // Colored dot
         ctx.shadowBlur = 0;
         ctx.beginPath();
-        ctx.arc(rx + 8, pt.y, 2.7, 0, Math.PI * 2);
+        ctx.arc(rx + 8, py, 2.7, 0, Math.PI * 2);
         ctx.fillStyle = isSel ? '#ff2a6d' : accent;
         ctx.fill();
 
-        // Label text
         ctx.fillStyle = isSel ? '#050508' : '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, pt.x + 3.5, pt.y + 0.5);
+        ctx.fillText(label, px + 3.5, py + 0.5);
 
         if (isDone) {
           ctx.globalAlpha = 1;
@@ -316,7 +393,7 @@ export class LeonidaCanvasOverlay {
         }
 
         ctx.restore();
-        this.drawn.push({ kind: 'curated', storeId: sid, x: pt.x, y: pt.y, r: pillW * 0.55, curated: v });
+        this.drawn.push({ kind: 'curated', storeId: sid, x: px, y: py, r: pillW * 0.55, curated: v });
       }
     }
 
@@ -325,7 +402,6 @@ export class LeonidaCanvasOverlay {
       for (let i = 0; i < codes.length; i++) {
         const c = codes[i];
         if (!c.lat && !c.lng) continue;
-        // Skip ones that share exact curated pin when curated layer is visible
         if (showCuratedLayer && !c.pin.startsWith('Г') && !c.pin.startsWith('G')) continue;
         if (q) {
           const hay = `${c.code} ${c.titleRu} ${c.titleEn} ${c.whereRu} ${c.whereEn}`.toLowerCase();
@@ -335,16 +411,18 @@ export class LeonidaCanvasOverlay {
         const isDone = doneSet.has(sid);
         if (hideDone && isDone && sid !== selectedStoreId) continue;
 
-        const pt = this.map.latLngToContainerPoint([c.lat, c.lng]);
-        if (pt.x < -pad || pt.y < -pad || pt.x > w + pad || pt.y > h + pad) continue;
+        const lp = this.map.latLngToLayerPoint([c.lat, c.lng]);
+        const px = lp.x - min.x;
+        const py = lp.y - min.y;
+        if (px < -pad || py < -pad || px > w + pad || py > h + pad) continue;
 
         const isSel = sid === selectedStoreId;
         const accent = '#a855f7';
         const pillH = isSel ? 25 : 21;
         ctx.font = '700 10.5px "JetBrains Mono", monospace';
         const pillW = Math.max(32, ctx.measureText(c.pin).width + 16);
-        const rx = pt.x - pillW / 2;
-        const ry = pt.y - pillH / 2;
+        const rx = px - pillW / 2;
+        const ry = py - pillH / 2;
 
         ctx.save();
         if (isDone && !isSel) ctx.globalAlpha = 0.36;
@@ -359,16 +437,19 @@ export class LeonidaCanvasOverlay {
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(c.pin, pt.x, pt.y + 0.5);
+        ctx.fillText(c.pin, px, py + 0.5);
         ctx.restore();
-        this.drawn.push({ kind: 'code', storeId: sid, x: pt.x, y: pt.y, r: pillW * 0.55, code: c });
+        this.drawn.push({ kind: 'code', storeId: sid, x: px, y: py, r: pillW * 0.55, code: c });
       }
     }
   }
 
   public destroy() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
-    this.map.off('move zoom viewreset resize zoomend moveend', this.onMapMove);
+    this.map.off('zoomanim', this.onZoomAnim);
+    this.map.off('zoom', this.onZoom);
+    this.map.off('move', this.onPan);
+    this.map.off('moveend zoomend viewreset resize', this.onSettle);
     this.canvas.remove();
   }
 }

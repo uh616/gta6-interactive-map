@@ -22,6 +22,7 @@ import type { Lang } from './types';
 
 // Easy-to-update creator links
 export const CREATOR_LINKS = {
+  site: 'https://6i6.lol/',
   twitch: 'https://www.twitch.tv/solnechniyre6enok',
   telegram: 'https://t.me/solnechniyre6enok',
   youtube: 'https://www.youtube.com/@616minutes',
@@ -91,12 +92,17 @@ export function SupportModal({ open, onClose, lang, isTwitchLive }: SupportModal
         <div className="g6-modal-body">
           <p className="g6-support-lead">
             {isRu
-              ? 'Эта карта с 4 362 метками и базой транспорта полностью бесплатна и без лимитов для игроков на PS5, Xbox и ПК. Если она помогла — поддержи стримера и разработку!'
-              : 'This 4,362-marker interactive map and HD vehicle catalog is 100% free with zero paywalls for PS5, Xbox & PC players. If it saved you hours — support the creator!'}
+              ? 'Эта карта с 4 772 метками и базой транспорта полностью бесплатна и без лимитов для игроков на PS5, Xbox и ПК. Если она помогла — поддержи стримера и разработку!'
+              : 'This 4,772-marker interactive map and HD vehicle catalog is 100% free with zero paywalls for PS5, Xbox & PC players. If it saved you hours — support the creator!'}
           </p>
 
           {/* Creator Socials + Twitch Live */}
           <div className="g6-socials-row">
+            <a href={CREATOR_LINKS.site} target="_blank" rel="noopener noreferrer" className="g6-social-chip site">
+              <Sparkles size={15} />
+              <span>6i6.lol · {isRu ? 'Все проекты' : 'All Projects'}</span>
+              <ExternalLink size={12} />
+            </a>
             <a href={CREATOR_LINKS.twitch} target="_blank" rel="noopener noreferrer" className={`g6-social-chip twitch ${isTwitchLive ? 'is-live' : ''}`}>
               <FaTwitch size={16} />
               <span>Twitch · solnechniyre6enok</span>

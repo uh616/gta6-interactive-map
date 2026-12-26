@@ -98,7 +98,16 @@
   background: #5298b0;
 }
 .g6-map-canvas.theme-noir .leaflet-tile-pane {
-  filter: saturate(0.38) contrast(1.16) brightness(0.84);
+  filter: saturate(0.42) contrast(1.12) brightness(0.86);
+}
+.g6-map-canvas .leaflet-tile-pane {
+  will-change: transform;
+}
+.g6-map-canvas .leaflet-tile-pane .leaflet-image-layer {
+  z-index: 1;
+}
+.g6-map-canvas .leaflet-tile-pane .leaflet-layer {
+  z-index: 2;
 }
 .g6-map-canvas .leaflet-control-attribution,
 .g6-map-canvas .leaflet-control-zoom {
@@ -237,6 +246,47 @@
   height: 16px;
   background: rgba(255, 255, 255, 0.14);
 }
+.g6-brand-link {
+  text-decoration: none;
+  cursor: pointer;
+}
+.g6-brand-link:hover .g6-brand-num {
+  color: #fff;
+}
+.g6-site-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: var(--g6-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.g6-site-pill:hover {
+  background: rgba(255, 42, 109, 0.16);
+  border-color: rgba(255, 42, 109, 0.55);
+  color: #ffffff;
+}
+.g6-site-arrow {
+  font-size: 10px;
+  opacity: 0.72;
+}
+.g6-social-chip.site {
+  border-color: rgba(255, 42, 109, 0.42);
+  background: rgba(255, 42, 109, 0.1);
+}
+.g6-social-chip.site:hover {
+  border-color: rgba(255, 42, 109, 0.78);
+  background: rgba(255, 42, 109, 0.2);
+}
+
 .g6-twitch-pill {
   display: inline-flex;
   align-items: center;
@@ -355,10 +405,11 @@
   display: flex;
   flex-direction: column;
   background: var(--g6-glass-strong);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--g6-border);
   border-radius: 22px;
+  contain: layout style;
   box-shadow: 0 24px 56px rgba(0, 0, 0, 0.8), inset 0 1px rgba(255, 255, 255, 0.05);
   overflow: hidden;
   transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;
@@ -647,10 +698,11 @@
   display: flex;
   flex-direction: column;
   background: var(--g6-glass-strong);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--g6-border);
   border-radius: 22px;
+  contain: layout style;
   box-shadow: 0 24px 56px rgba(0, 0, 0, 0.8), inset 0 1px rgba(255, 255, 255, 0.05);
   overflow: hidden;
   transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;

@@ -7,13 +7,22 @@ interface PMDirEntry {
   run: number;
 }
 
-interface QueueTask<T> {
-  fn: () => Promise<T>;
-  signal?: AbortSignal;
+interface PendingTile {
+  key: string;
+  start: number;
+  end: number;
   priority: number;
-  resolve: (v: T) => void;
-  reject: (e: unknown) => void;
+  signal?: AbortSignal;
+  resolve: (buf: ArrayBuffer) => void;
+  reject: (err: unknown) => void;
   done: boolean;
+}
+
+interface CoalescedBatch {
+  start: number;
+  end: number;
+  priority: number;
+  items: PendingTile[];
 }
 
 function readVarint(buf: Uint8Array, state: { p: number }): number {
@@ -115,10 +124,15 @@ export class PMTilesSource {
   private leafBlob = new Uint8Array(0);
   private leafCache = new Map<string, Promise<PMDirEntry[]>>();
   private tileUrlCache = new Map<string, string | null>();
-  private maxCache = 96;
-  private queue: QueueTask<ArrayBuffer>[] = [];
+  private inFlight = new Map<string, Promise<string | null>>();
+  private maxCache = 450;
+
+  // Hilbert Range Coalescing batcher: merges 30 viewport tiles into ~4-5 parallel Range requests!
+  private pending: PendingTile[] = [];
+  private batchQueue: CoalescedBatch[] = [];
+  private flushTimer: number | null = null;
   public active = 0;
-  private maxConcurrent = 8;
+  private maxConcurrentBatches = 12;
   private onActivity?: () => void;
 
   constructor(url: string, onActivity?: () => void) {
@@ -139,10 +153,15 @@ export class PMTilesSource {
   }
 
   public clearCache() {
+    if (this.flushTimer !== null) {
+      window.clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
     for (const u of this.tileUrlCache.values()) {
       if (u) URL.revokeObjectURL(u);
     }
     this.tileUrlCache.clear();
+    this.inFlight.clear();
   }
 
   private async fetchRange(a: number, b: number, signal?: AbortSignal): Promise<ArrayBuffer> {
@@ -157,16 +176,17 @@ export class PMTilesSource {
         if ((e as { name?: string })?.name === 'AbortError') throw e;
         lastErr = e;
       }
-      await new Promise((res) => setTimeout(res, 140 * (attempt + 1)));
+      await new Promise((res) => setTimeout(res, 120 * (attempt + 1)));
     }
     throw lastErr || new Error('Range fetch failed');
   }
 
+  /** Single-RTT init: fetches header + root dir + entire leaf table in ONE 64 KB range request! */
   public async init(): Promise<void> {
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = (async () => {
-      const hdrBuf = await this.fetchRange(0, 126);
-      const dv = new DataView(hdrBuf);
+      const initialBuf = await this.fetchRange(0, 65535);
+      const dv = new DataView(initialBuf);
       const u64 = (off: number) => Number(dv.getBigUint64(off, true));
       this.rootOff = u64(8);
       this.rootLen = u64(16);
@@ -175,69 +195,149 @@ export class PMTilesSource {
       this.tileOff = u64(56);
       this.intComp = dv.getUint8(97);
       this.tileType = dv.getUint8(99);
-      const [rootBuf, leafBuf] = await Promise.all([
-        this.fetchRange(this.rootOff, this.rootOff + this.rootLen - 1),
-        this.leafLen > 0
-          ? this.fetchRange(this.leafOff, this.leafOff + this.leafLen - 1)
-          : Promise.resolve(new ArrayBuffer(0)),
-      ]);
-      this.rootEntries = parsePMDir(await gunzipIfNeeded(rootBuf, this.intComp));
-      this.leafBlob = new Uint8Array(leafBuf);
+
+      const neededEnd = Math.max(this.rootOff + this.rootLen, this.leafOff + this.leafLen);
+      let fullHead: Uint8Array;
+      if (neededEnd <= initialBuf.byteLength) {
+        fullHead = new Uint8Array(initialBuf);
+      } else {
+        const rest = await this.fetchRange(initialBuf.byteLength, neededEnd - 1);
+        fullHead = new Uint8Array(neededEnd);
+        fullHead.set(new Uint8Array(initialBuf), 0);
+        fullHead.set(new Uint8Array(rest), initialBuf.byteLength);
+      }
+
+      const rootSlice = fullHead.slice(this.rootOff, this.rootOff + this.rootLen);
+      this.rootEntries = parsePMDir(await gunzipIfNeeded(rootSlice.buffer, this.intComp));
+      this.leafBlob = this.leafLen > 0 ? fullHead.slice(this.leafOff, this.leafOff + this.leafLen) : new Uint8Array(0);
     })();
     return this.readyPromise;
   }
 
-  private enqueue(fn: () => Promise<ArrayBuffer>, signal?: AbortSignal, priority = 0): Promise<ArrayBuffer> {
+  private enqueueCoalesced(key: string, start: number, len: number, signal?: AbortSignal, priority = 0): Promise<ArrayBuffer> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
-      const task: QueueTask<ArrayBuffer> = { fn, signal, priority, resolve, reject, done: false };
+      const item: PendingTile = {
+        key,
+        start,
+        end: start + len,
+        priority,
+        signal,
+        resolve,
+        reject,
+        done: false,
+      };
       if (signal) {
         signal.addEventListener(
           'abort',
           () => {
-            if (!task.done) {
-              task.done = true;
-              const idx = this.queue.indexOf(task);
-              if (idx !== -1) this.queue.splice(idx, 1);
+            if (!item.done) {
+              item.done = true;
+              const idx = this.pending.indexOf(item);
+              if (idx !== -1) this.pending.splice(idx, 1);
               reject(new DOMException('Aborted', 'AbortError'));
             }
           },
           { once: true }
         );
       }
-      this.queue.push(task);
-      this.pump();
+      this.pending.push(item);
+      if (this.flushTimer === null) {
+        // 12ms micro-batch window collects all tiles queued by Leaflet in one render frame
+        this.flushTimer = window.setTimeout(() => this.flushPending(), 12);
+      }
     });
   }
 
-  private pump() {
-    while (this.active < this.maxConcurrent && this.queue.length > 0) {
-      let bestIdx = 0;
-      for (let i = 1; i < this.queue.length; i++) {
-        if (this.queue[i].priority > this.queue[bestIdx].priority) bestIdx = i;
+  private flushPending() {
+    this.flushTimer = null;
+    const alive = this.pending.filter((it) => !it.done && !it.signal?.aborted);
+    this.pending = [];
+    if (alive.length === 0) return;
+
+    // Sort by byte offset in PMTiles archive -> adjacent map tiles are adjacent in Hilbert space!
+    alive.sort((a, b) => a.start - b.start);
+
+    const MAX_GAP = 65536; // 64 KB max gap between coalesced tiles
+    const MAX_SPAN = 655360; // 640 KB max combined chunk
+    const batches: CoalescedBatch[] = [];
+
+    for (const it of alive) {
+      const last = batches[batches.length - 1];
+      if (last && it.start - last.end <= MAX_GAP && Math.max(last.end, it.end) - last.start <= MAX_SPAN) {
+        last.end = Math.max(last.end, it.end);
+        last.priority = Math.max(last.priority, it.priority);
+        last.items.push(it);
+      } else {
+        batches.push({
+          start: it.start,
+          end: it.end,
+          priority: it.priority,
+          items: [it],
+        });
       }
-      const task = this.queue.splice(bestIdx, 1)[0];
-      if (task.done || task.signal?.aborted) continue;
+    }
+
+    for (const b of batches) this.batchQueue.push(b);
+    this.pump();
+  }
+
+  private pump() {
+    while (this.active < this.maxConcurrentBatches && this.batchQueue.length > 0) {
+      let bestIdx = 0;
+      for (let i = 1; i < this.batchQueue.length; i++) {
+        if (this.batchQueue[i].priority > this.batchQueue[bestIdx].priority) bestIdx = i;
+      }
+      const batch = this.batchQueue.splice(bestIdx, 1)[0];
+      const liveItems = batch.items.filter((it) => !it.done && !it.signal?.aborted);
+      if (liveItems.length === 0) continue;
+
+      // Tighten byte bounds to only still-alive items
+      let bStart = liveItems[0].start;
+      let bEnd = liveItems[0].end;
+      for (let i = 1; i < liveItems.length; i++) {
+        if (liveItems[i].start < bStart) bStart = liveItems[i].start;
+        if (liveItems[i].end > bEnd) bEnd = liveItems[i].end;
+      }
+
+      // Abort the network request only if ALL items in this batch were aborted
+      const batchAc = new AbortController();
+      let remaining = liveItems.length;
+      const onItemAbort = () => {
+        remaining--;
+        if (remaining <= 0) batchAc.abort();
+      };
+      for (const it of liveItems) {
+        it.signal?.addEventListener('abort', onItemAbort, { once: true });
+      }
+
       this.active++;
       this.onActivity?.();
-      Promise.resolve()
-        .then(() => task.fn())
-        .then(
-          (val) => {
-            task.done = true;
-            this.active--;
-            this.onActivity?.();
-            task.resolve(val);
-            this.pump();
-          },
-          (err) => {
-            task.done = true;
-            this.active--;
-            this.onActivity?.();
-            task.reject(err);
-            this.pump();
+
+      this.fetchRange(bStart, bEnd - 1, batchAc.signal)
+        .then((buf) => {
+          for (const it of liveItems) {
+            it.signal?.removeEventListener('abort', onItemAbort);
+            if (it.done || it.signal?.aborted) continue;
+            it.done = true;
+            const relStart = it.start - bStart;
+            const relEnd = it.end - bStart;
+            it.resolve(buf.slice(relStart, relEnd));
           }
-        );
+        })
+        .catch((err) => {
+          for (const it of liveItems) {
+            it.signal?.removeEventListener('abort', onItemAbort);
+            if (it.done) continue;
+            it.done = true;
+            it.reject(err);
+          }
+        })
+        .finally(() => {
+          this.active--;
+          this.onActivity?.();
+          this.pump();
+        });
     }
   }
 
@@ -249,37 +349,44 @@ export class PMTilesSource {
       this.tileUrlCache.set(key, hit);
       return hit;
     }
-    await this.init();
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const tid = zxyToTileId(z, x, y);
-    let e = findEntry(this.rootEntries, tid);
-    if (!e) {
-      this.putCache(key, null);
-      return null;
-    }
-    if (e.run === 0) {
-      const lkey = `${e.off}:${e.len}`;
-      let leafP = this.leafCache.get(lkey);
-      if (!leafP) {
-        const slice = this.leafBlob.slice(e.off, e.off + e.len);
-        leafP = gunzipIfNeeded(slice.buffer, this.intComp).then(parsePMDir);
-        this.leafCache.set(lkey, leafP);
-      }
-      e = findEntry(await leafP, tid);
-      if (!e || e.run === 0) {
+
+    const existing = this.inFlight.get(key);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      await this.init();
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const tid = zxyToTileId(z, x, y);
+      let e = findEntry(this.rootEntries, tid);
+      if (!e) {
         this.putCache(key, null);
         return null;
       }
-    }
-    const raw = await this.enqueue(
-      () => this.fetchRange(this.tileOff + e!.off, this.tileOff + e!.off + e!.len - 1, signal),
-      signal,
-      priority
-    );
-    const mime = this.tileType === 3 ? 'image/webp' : this.tileType === 2 ? 'image/jpeg' : 'image/png';
-    const url = URL.createObjectURL(new Blob([raw], { type: mime }));
-    this.putCache(key, url);
-    return url;
+      if (e.run === 0) {
+        const lkey = `${e.off}:${e.len}`;
+        let leafP = this.leafCache.get(lkey);
+        if (!leafP) {
+          const slice = this.leafBlob.slice(e.off, e.off + e.len);
+          leafP = gunzipIfNeeded(slice.buffer, this.intComp).then(parsePMDir);
+          this.leafCache.set(lkey, leafP);
+        }
+        e = findEntry(await leafP, tid);
+        if (!e || e.run === 0) {
+          this.putCache(key, null);
+          return null;
+        }
+      }
+      const raw = await this.enqueueCoalesced(key, this.tileOff + e.off, e.len, signal, priority);
+      const mime = this.tileType === 3 ? 'image/webp' : this.tileType === 2 ? 'image/jpeg' : 'image/png';
+      const url = URL.createObjectURL(new Blob([raw], { type: mime }));
+      this.putCache(key, url);
+      return url;
+    })().finally(() => {
+      this.inFlight.delete(key);
+    });
+
+    this.inFlight.set(key, promise);
+    return promise;
   }
 }
 
@@ -292,8 +399,10 @@ export function createPMTileLayer(map: L.Map, source: PMTilesSource): L.GridLaye
       img.alt = '';
       img.width = 256;
       img.height = 256;
+      img.decoding = 'async';
       const lz = coords.z;
-      if (lz < 0 || lz > 8) {
+      // Z10-Z11 (lz <= 3) are already rendered at native 1:1 2048px quality by our instant local base-*.webp overlay!
+      if (lz < 4 || lz > 8) {
         setTimeout(() => done(undefined, img), 0);
         return img;
       }
@@ -340,14 +449,15 @@ export function createPMTileLayer(map: L.Map, source: PMTilesSource): L.GridLaye
 
   const layer: L.GridLayer = new (LayerClass as unknown as new (o: L.GridLayerOptions) => L.GridLayer)({
     tileSize: 256,
-    minZoom: 2,
+    minZoom: 4,
     maxZoom: 8,
-    minNativeZoom: 2,
+    minNativeZoom: 4,
     maxNativeZoom: 8,
     noWrap: true,
-    keepBuffer: 0,
+    keepBuffer: 3,
     updateWhenIdle: false,
     updateWhenZooming: false,
+    zIndex: 2,
   });
 
   layer.on('tileunload', (e: L.TileEvent) => {

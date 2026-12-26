@@ -135,7 +135,6 @@ export default function Gta6() {
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() => new Set([99001]));
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selection, setSelection] = useState<ActiveSelection | null>(null);
-  const [hoverTip, setHoverTip] = useState<{ x: number; y: number; text: string; sub?: string } | null>(null);
 
   // Vehicles tab filters
   const [vehFilter, setVehFilter] = useState<VehicleFilterKey>('all');
@@ -149,10 +148,16 @@ export default function Gta6() {
   const canvasOverlayRef = useRef<LeonidaCanvasOverlay | null>(null);
   const nightLayerRef = useRef<L.GridLayer | null>(null);
   const dayLayerRef = useRef<L.GridLayer | null>(null);
+  const baseNightRef = useRef<L.ImageOverlay | null>(null);
+  const baseDayRef = useRef<L.ImageOverlay | null>(null);
   const pmNightRef = useRef<PMTilesSource | null>(null);
   const pmDayRef = useRef<PMTilesSource | null>(null);
   const regionLabelsRef = useRef<L.LayerGroup | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
+  const hoverTipRef = useRef<HTMLDivElement | null>(null);
+  const hoverTitleRef = useRef<HTMLElement | null>(null);
+  const hoverSubRef = useRef<HTMLSpanElement | null>(null);
+  const prevBusyRef = useRef<boolean>(false);
   const fileImportRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -166,8 +171,8 @@ export default function Gta6() {
   useEffect(() => {
     const prevTitle = document.title;
     document.title = isRu
-      ? 'LEONIDA // 616 — Бесплатная интерактивная карта GTA 6 (4 362 метки, PS5/ПК, 274 авто)'
-      : 'LEONIDA // 616 — Free GTA 6 Interactive Map (4,362+ Markers, PS5/PC, 274 HD Vehicles)';
+      ? 'LEONIDA // 616 — Бесплатная интерактивная карта GTA 6 (4 772 метки, PS5/ПК, 274 авто)'
+      : 'LEONIDA // 616 — Free GTA 6 Interactive Map (4,772 Markers, PS5/PC, 274 HD Vehicles)';
     const metaDesc = document.querySelector('meta[name="description"]');
     const prevDesc = metaDesc?.getAttribute('content') || '';
     if (metaDesc) {
@@ -385,9 +390,9 @@ export default function Gta6() {
     e.target.value = '';
   };
 
-  // Initialize Leaflet + PMTiles + Canvas Overlay once data loads
+  // 1) Mount Leaflet map IMMEDIATELY on first paint with instant 2048px local base overlay + parallel PMTiles warm-up!
   useEffect(() => {
-    if (!mapData || !vehData || !mapContainerRef.current || leafletMapRef.current) return;
+    if (!mapContainerRef.current || leafletMapRef.current) return;
 
     const map = L.map(mapContainerRef.current, {
       crs: L.CRS.Simple,
@@ -395,6 +400,7 @@ export default function Gta6() {
       maxZoom: 8,
       zoomSnap: 1,
       zoomDelta: 1,
+      wheelDebounceTime: 40,
       wheelPxPerZoomLevel: 90,
       zoomControl: false,
       attributionControl: false,
@@ -407,15 +413,38 @@ export default function Gta6() {
     });
     leafletMapRef.current = map;
 
+    const mapBounds: L.LatLngBoundsExpression = [
+      [-256, 0],
+      [0, 256],
+    ];
+    const baseNight = L.imageOverlay('/gta6/base-night.webp', mapBounds, {
+      interactive: false,
+      pane: 'tilePane',
+      zIndex: 1,
+    });
+    const baseDay = L.imageOverlay('/gta6/base-day.webp', mapBounds, {
+      interactive: false,
+      pane: 'tilePane',
+      zIndex: 1,
+    });
+    baseNightRef.current = baseNight;
+    baseDayRef.current = baseDay;
+    baseNight.addTo(map);
+
     const updateLoading = () => {
       const busy = (pmNightRef.current?.active || 0) + (pmDayRef.current?.active || 0) > 0;
-      setTilesLoading(busy);
+      if (prevBusyRef.current !== busy) {
+        prevBusyRef.current = busy;
+        setTilesLoading(busy);
+      }
     };
 
     const pmNight = new PMTilesSource(PM_NIGHT_URL, updateLoading);
     const pmDay = new PMTilesSource(PM_DAY_URL, updateLoading);
     pmNightRef.current = pmNight;
     pmDayRef.current = pmDay;
+    // Start 1-RTT PMTiles directory warm-up immediately in parallel with JSON datasets!
+    pmNight.init().catch(() => {});
 
     const nightLayer = createPMTileLayer(map, pmNight);
     const dayLayer = createPMTileLayer(map, pmDay);
@@ -427,8 +456,35 @@ export default function Gta6() {
     map.setView([-132, 160], 4, { animate: false });
     setZoomDisp(12);
 
-    // Canvas pin overlay
-    const overlay = new LeonidaCanvasOverlay(map, mapData.atlas.url, {
+    const regGroup = L.layerGroup().addTo(map);
+    regionLabelsRef.current = regGroup;
+
+    const onZoom = () => {
+      const z = Math.round(map.getZoom());
+      setZoomDisp(z + 8);
+    };
+    const hideTipNow = () => {
+      if (hoverTipRef.current) hoverTipRef.current.style.display = 'none';
+    };
+    map.on('zoomend', onZoom);
+    map.on('zoomstart movestart', hideTipNow);
+
+    return () => {
+      map.off('zoomend', onZoom);
+      map.off('zoomstart movestart', hideTipNow);
+      pmNight.clearCache();
+      pmDay.clearCache();
+      map.remove();
+      leafletMapRef.current = null;
+    };
+  }, []);
+
+  // 2) Attach Canvas pin overlay & zero-rerender DOM hover once datasets finish loading
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    if (!map || !mapData || !vehData) return;
+
+    const overlay = new LeonidaCanvasOverlay(map, mapData.atlas?.url || '/gta6/atlas.webp', {
       markers: mapData.markers,
       curated: vehData.curated,
       codes: vehData.codes,
@@ -444,22 +500,29 @@ export default function Gta6() {
     });
     canvasOverlayRef.current = overlay;
 
-    // Region vector labels group
-    const regGroup = L.layerGroup().addTo(map);
-    regionLabelsRef.current = regGroup;
-
-    const onZoom = () => {
-      const z = Math.round(map.getZoom());
-      setZoomDisp(z + 8);
-    };
-    map.on('zoomend', onZoom);
-
-    // Canvas pointer hit-testing (hover + click)
     const container = map.getContainer();
+    const setDomTip = (show: boolean, x = 0, y = 0, text = '', sub = '') => {
+      const tipEl = hoverTipRef.current;
+      if (!tipEl) return;
+      if (!show) {
+        if (tipEl.style.display !== 'none') tipEl.style.display = 'none';
+        return;
+      }
+      tipEl.style.display = 'flex';
+      tipEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y - 22)}px, 0) translate(-50%, -100%)`;
+      if (hoverTitleRef.current && hoverTitleRef.current.textContent !== text) {
+        hoverTitleRef.current.textContent = text;
+      }
+      if (hoverSubRef.current) {
+        if (hoverSubRef.current.textContent !== sub) hoverSubRef.current.textContent = sub;
+        hoverSubRef.current.style.display = sub ? '' : 'none';
+      }
+    };
+
     const onMove = (ev: MouseEvent) => {
       const hit = overlay.hitTest(ev.clientX, ev.clientY);
       if (hit) {
-        container.style.cursor = 'pointer';
+        if (container.style.cursor !== 'pointer') container.style.cursor = 'pointer';
         if (hoveredIdRef.current !== hit.storeId) {
           hoveredIdRef.current = hit.storeId;
           overlay.scheduleDraw();
@@ -476,14 +539,14 @@ export default function Gta6() {
           const c = catById.get(hit.marker[1]);
           sub = c ? c.ru : '';
         }
-        setHoverTip({ x: hit.screenX, y: hit.screenY, text, sub });
+        setDomTip(true, hit.screenX, hit.screenY, text, sub);
       } else {
-        container.style.cursor = '';
+        if (container.style.cursor !== '') container.style.cursor = '';
         if (hoveredIdRef.current !== null) {
           hoveredIdRef.current = null;
           overlay.scheduleDraw();
         }
-        setHoverTip(null);
+        setDomTip(false);
       }
     };
 
@@ -491,7 +554,7 @@ export default function Gta6() {
       const orig = ev.originalEvent as MouseEvent;
       const hit = overlay.hitTest(orig.clientX, orig.clientY);
       if (hit) {
-        setHoverTip(null);
+        setDomTip(false);
         hoveredIdRef.current = null;
         if (hit.curated) {
           setSelection(buildSelectionFromCurated(hit.curated));
@@ -506,10 +569,9 @@ export default function Gta6() {
       }
     };
 
-    container.addEventListener('mousemove', onMove);
+    container.addEventListener('mousemove', onMove, { passive: true });
     map.on('click', onClick);
 
-    // Check URL deep-link (?pin=...)
     const urlPin = new URLSearchParams(window.location.search).get('pin');
     if (urlPin) {
       if (urlPin.startsWith('v_')) {
@@ -537,12 +599,7 @@ export default function Gta6() {
     return () => {
       container.removeEventListener('mousemove', onMove);
       map.off('click', onClick);
-      map.off('zoomend', onZoom);
       overlay.destroy();
-      pmNight.clearCache();
-      pmDay.clearCache();
-      map.remove();
-      leafletMapRef.current = null;
       canvasOverlayRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -579,16 +636,23 @@ export default function Gta6() {
     };
   }, [mapData, isRu]);
 
-  // Sync map theme (NOIR / NIGHT / DAY)
+  // Sync map theme (NOIR / NIGHT / DAY) — instant base overlay + PMTiles swap
   useEffect(() => {
     const map = leafletMapRef.current;
     const nightL = nightLayerRef.current;
     const dayL = dayLayerRef.current;
+    const baseN = baseNightRef.current;
+    const baseD = baseDayRef.current;
     if (!map || !nightL || !dayL) return;
     if (mapTheme === 'day') {
+      if (baseN && map.hasLayer(baseN)) map.removeLayer(baseN);
+      if (baseD && !map.hasLayer(baseD)) baseD.addTo(map);
       if (map.hasLayer(nightL)) map.removeLayer(nightL);
       if (!map.hasLayer(dayL)) dayL.addTo(map);
+      pmDayRef.current?.init().catch(() => {});
     } else {
+      if (baseD && map.hasLayer(baseD)) map.removeLayer(baseD);
+      if (baseN && !map.hasLayer(baseN)) baseN.addTo(map);
       if (map.hasLayer(dayL)) map.removeLayer(dayL);
       if (!map.hasLayer(nightL)) nightL.addTo(map);
     }
@@ -626,6 +690,9 @@ export default function Gta6() {
 
   // Resize map cleanly when switching back to Map tab
   useEffect(() => {
+    if (activeTab !== 'map' && hoverTipRef.current) {
+      hoverTipRef.current.style.display = 'none';
+    }
     if (activeTab === 'map' && leafletMapRef.current) {
       window.setTimeout(() => {
         leafletMapRef.current?.invalidateSize();
@@ -867,12 +934,28 @@ export default function Gta6() {
                 <Filter size={15} />
               </button>
             )}
-            <div className="g6-brand-mark">
+            <a
+              href={CREATOR_LINKS.site}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-brand-mark g6-brand-link"
+              title={isRu ? 'Основной сайт 6i6.lol — другие проекты, музыка и софт' : 'Main site 6i6.lol — apps, music & socials'}
+            >
               <span className="g6-brand-616">LEONIDA</span>
               <span className="g6-brand-slash">//</span>
               <span className="g6-brand-num">616</span>
-            </div>
+            </a>
             <div className="g6-pill-sep" />
+            <a
+              href={CREATOR_LINKS.site}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-site-pill"
+              title={isRu ? 'Перейти на основной сайт 6i6.lol' : 'Visit 6i6.lol main website'}
+            >
+              <span>6i6.lol</span>
+              <span className="g6-site-arrow">↗</span>
+            </a>
             <a
               href={CREATOR_LINKS.twitch}
               target="_blank"
@@ -938,16 +1021,15 @@ export default function Gta6() {
         className={`g6-map-canvas theme-${mapTheme} ${activeTab !== 'map' ? 'g6-map-hidden' : ''}`}
       />
 
-      {/* Canvas Hover Tooltip */}
-      {activeTab === 'map' && hoverTip && (
-        <div
-          className="g6-hover-tip"
-          style={{ left: hoverTip.x, top: hoverTip.y - 22 }}
-        >
-          <strong>{hoverTip.text}</strong>
-          {hoverTip.sub && <span>{hoverTip.sub}</span>}
-        </div>
-      )}
+      {/* Zero-rerender DOM Hover Tooltip */}
+      <div
+        ref={hoverTipRef}
+        className="g6-hover-tip"
+        style={{ display: 'none', left: 0, top: 0 }}
+      >
+        <strong ref={hoverTitleRef} />
+        <span ref={hoverSubRef} />
+      </div>
 
       {/* ==================== LEFT FILTER & TRACKER DRAWER (MAP VIEW) ==================== */}
       {activeTab === 'map' && mapData && (
