@@ -1948,8 +1948,19 @@
   border: 1px solid var(--g6-border);
 }
 
+.g6-mobile-sheet-backdrop {
+  display: none;
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 960px) {
+  .g6-mobile-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 630;
+    background: rgba(2, 4, 10, 0.52);
+  }
   .g6-search-pill {
     display: none;
   }

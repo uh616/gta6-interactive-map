@@ -566,6 +566,9 @@ export default function Gta6() {
           setSelection(buildSelectionFromMarker(hit.marker));
           setInspectorOpen(true);
         }
+      } else {
+        setInspectorOpen(false);
+        if (window.innerWidth < 960) setDrawerOpen(false);
       }
     };
 
@@ -1030,6 +1033,18 @@ export default function Gta6() {
         <strong ref={hoverTitleRef} />
         <span ref={hoverSubRef} />
       </div>
+
+      {/* Mobile backdrop for tap-outside closing of Inspector / Filter Drawer */}
+      {activeTab === 'map' && (inspectorOpen || drawerOpen) && (
+        <div
+          className="g6-mobile-sheet-backdrop"
+          onClick={() => {
+            setInspectorOpen(false);
+            setDrawerOpen(false);
+          }}
+          aria-hidden="true"
+        />
+      )}
 
       {/* ==================== LEFT FILTER & TRACKER DRAWER (MAP VIEW) ==================== */}
       {activeTab === 'map' && mapData && (
