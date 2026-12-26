@@ -4,7 +4,6 @@ import {
   Check,
   Copy,
   Cpu,
-  ExternalLink,
   Gamepad2,
   Globe,
   Heart,
@@ -320,150 +319,220 @@ export function ModpackShowcase({ lang, isTwitchLive, onOpenSupport }: ModpackVi
 
   const features = [
     {
-      icon: <Cpu size={18} />,
+      num: '01',
+      icon: <Cpu size={16} />,
+      tag: 'CORE',
       title: isRu ? 'VISE 1.0.0 + Анти-фриз сетап' : 'VISE 1.0.0 + Frame-Pacing Stack',
       desc: isRu
         ? 'Свежайший VISE 1.0.0 с вынесенным в фон GameInput, 2 ГБ текстурным бюджетом и без чёрных экранов FrameGen.'
         : 'Latest VISE 1.0.0 with background GameInput, 2 GiB texture budget, and DX12 FrameGen overlay fixes.',
     },
     {
-      icon: <MapPin size={18} />,
-      title: isRu ? 'Внутриигровая карта + полный RU-перевод' : 'In-Game Map Tracker + Full RU/EN',
+      num: '02',
+      icon: <MapPin size={16} />,
+      tag: 'RU / EN',
+      title: isRu ? 'Трекер карты + полный RU-перевод' : 'In-Game Map Tracker + Full RU/EN',
       desc: isRu
-        ? 'Leonida Map Tracker 1.43 с автосинхронизацией сейва и полным переводом всех 4 772 меток (включая события и пасхалки) на русский.'
-        : 'Leonida Map Tracker 1.43 with live save sync, minimap blips, and complete EN + RU localization for all 4,772 markers.',
+        ? 'Leonida Map Tracker 1.43 с автосинхронизацией сейва и переводом всех 4 772 меток (события, пасхалки, авто) на русский.'
+        : 'Leonida Map Tracker 1.43 with live save sync, minimap blips, and complete EN + RU localization for 4,772 markers.',
     },
     {
-      icon: <Radio size={18} />,
-      title: isRu ? 'Spotify Радио без багов + Автовыбор' : 'Bug-Free Spotify Radio + Auto-Tune',
+      num: '03',
+      icon: <Radio size={16} />,
+      tag: 'FIXED',
+      title: isRu ? 'Spotify Радио без крашей и эха' : 'Crash-Free Spotify Radio + Auto-Tune',
       desc: isRu
-        ? 'Починено двоение звука и сброс громкости на 50%, добавлен скрипт автовыбора твоей станции при посадке в машину + гайд по Spotify.'
-        : 'Fixes double-audio echo & 50% volume resets, auto-tunes your custom station in every car, includes step-by-step Spotify guide.',
+        ? 'Починены вылеты на геймпаде, двоение звука и сброс громкости на 50%. Автовыбор твоей станции при посадке + гайд.'
+        : 'Fixes gamepad crashes, double-audio echo & 50% volume resets. Auto-tunes your station in every car + setup guide.',
     },
     {
-      icon: <Zap size={18} />,
-      title: isRu ? 'Авторский минималистичный HUD 616' : 'Custom Minimal 616 HUD Suite',
+      num: '04',
+      icon: <Zap size={16} />,
+      tag: 'HUD',
+      title: isRu ? 'Минималистичный HUD 616' : 'Custom Minimal 616 HUD Suite',
       desc: isRu
-        ? 'Фирменный спидометр справа от миникарты, индикатор уровня отношений Джейсона/Люсии + живой таймер погони и розыска полиции.'
+        ? 'Фирменный спидометр справа от миникарты, индикатор уровня отношений Джейсона/Люсии и живой таймер погони копов.'
         : 'Obsidian minimal speedometer, Jason & Lucia relationship meter, and live police chase / BOLO cooldown timer.',
     },
     {
-      icon: <Sparkles size={18} />,
-      title: isRu ? 'ExtendedShops + Бег и прыжки дома' : 'ExtendedShops + Sprint & Jump Indoors',
+      num: '05',
+      icon: <Sparkles size={16} />,
+      tag: 'v1.3.1',
+      title: isRu ? 'ExtendedShops 1.3.1 + Бег дома' : 'ExtendedShops 1.3.1 + Indoor Sprint',
       desc: isRu
-        ? 'Все вещи и гардероб открыты, снята душная блокировка бега и прыжков в убежищах/отелях (автопауза в миссиях), убран жёлтый фильтр.'
-        : 'Full expanded wardrobe & shops, unlocked sprinting/jumping/mantling in all safehouses (mission-safe), NoFilter visual clarity.',
+        ? 'Стабильная 1.3.1 без бага пропадающих тату и авто-маски. Разблокирован бег и прыжки в убежищах, убран жёлтый фильтр.'
+        : 'Stable 1.3.1 without tattoo/mask bugs. Unlocked sprinting & jumping in safehouses (mission-safe) + NoFilter clarity.',
     },
     {
-      icon: <Gamepad2 size={18} />,
-      title: isRu ? 'VI Emotes 2.0.1 + Кастомные номера' : 'VI Emotes 2.0.1 + Custom License Plates',
+      num: '06',
+      icon: <Gamepad2 size={16} />,
+      tag: 'PAD FIX',
+      title: isRu ? 'VI Emotes 2.0.1 + Кастомные номера' : 'VI Emotes 2.0.1 + Custom Plates',
       desc: isRu
-        ? '157 эмоций с исправленным управлением на геймпаде (DualShock/Xbox) + плагин, куда можно вписать свой текст на номера машин.'
-        : '157 emotes with fixed DualShock/Xbox D-pad binding + custom license plate plugin configurable during 1-click setup.',
+        ? '157 эмоций с пропатченным вводом на DualShock/Xbox (крестовина работает без сбоев) + свои надписи на номерах тачек.'
+        : '157 emotes with patched DualShock/Xbox D-pad fallthrough + custom license plate plugin set during 1-click install.',
     },
     {
-      icon: <Layers size={18} />,
-      title: isRu ? '1-Клик установщик + Опциональные шмотки' : '1-Click Windows Installer + Optional Extras',
+      num: '07',
+      icon: <Layers size={16} />,
+      tag: '.CMD',
+      title: isRu ? '1-Клик установщик + автобэкап' : '1-Click Windows Installer + Backup',
       desc: isRu
-        ? 'Сам находит LarpMoreBetter / VODKA, делает бэкап, ставит всё за 10 секунд. Кастомная одежда вынесена в отдельную выключенную папку.'
-        : 'Auto-detects LarpMoreBetter / VODKA, creates a backup before installing, installs cleanly in seconds. Custom clothing is opt-in only.',
+        ? 'Сам находит LarpMoreBetter / VODKA, делает резервную копию и ставит всё за 10 сек. Кастомная одежда вынесена отдельно.'
+        : 'Auto-detects LarpMoreBetter / VODKA, creates a backup first, and installs cleanly in seconds. Custom outfits are opt-in.',
     },
     {
-      icon: <ShieldCheck size={18} />,
-      title: isRu ? 'Проверено на многочасовых стримах' : 'Battle-Tested on 8-Hour Live Streams',
+      num: '08',
+      icon: <ShieldCheck size={16} />,
+      tag: 'TESTED',
+      title: isRu ? 'Проверено на 8-часовых стримах' : 'Battle-Tested on 8-Hour Streams',
       desc: isRu
-        ? 'Никаких конфликтующих модов, зависаний меню и утечек FPS. Честные кредиты всех open-source авторов внутри архива.'
-        : 'Zero mod conflicts, clean validated scripts, steady frametimes. Full open-source author credits & licenses bundled.',
+        ? 'Ноль конфликтующих плагинов, зависаний меню и утечек памяти. Внутри честные кредиты всех open-source авторов.'
+        : 'Zero conflicting plugins, menu freezes, or VRAM leaks. Full open-source author credits & licenses included inside.',
     },
+  ];
+
+  const stats = [
+    { val: 'v1.1', label: isRu ? 'Актуальная сборка' : 'Latest release' },
+    { val: '610 МБ', label: isRu ? 'Архив · 1-клик .cmd' : 'Archive · 1-click .cmd' },
+    { val: '0', label: isRu ? 'Конфликтов за 8ч стримов' : 'Conflicts on 8h streams' },
   ];
 
   return (
     <div className="g6-page-scroll">
       <div className="g6-modpack-wrap">
-        <div className="g6-mp-hero">
+        {/* Architectural Obsidian Hero */}
+        <section className="g6-mp-hero">
           <div className="g6-mp-hero-text">
             <div className="g6-mp-eyebrow">
-              <span>PC EDITION · GTA VI 1.0.2.1</span>
-              <span className="g6-mp-dot" />
-              <span>LARPMOREBETTER &amp; VODKA</span>
+              <span className="g6-mp-eyebrow-dot" aria-hidden="true" />
+              <span>PC EDITION</span>
+              <span className="g6-mp-eyebrow-sep">/</span>
+              <span>GTA VI 1.0.2.1</span>
+              <span className="g6-mp-eyebrow-sep">/</span>
+              <span>LMB &amp; VODKA</span>
             </div>
-            <h1>
-              {isRu ? (
-                <>
-                  МОДПАК <span className="g6-grad-text">616 EDITION</span>
-                </>
-              ) : (
-                <>
-                  616 <span className="g6-grad-text">PC MODPACK</span>
-                </>
-              )}
-            </h1>
-            <p>
+
+            <div className="g6-mp-title-row">
+              <h1>{isRu ? 'Модпак 616' : '616 PC Modpack'}</h1>
+              <span className="g6-mp-ver-pill">v1.1</span>
+            </div>
+
+            <p className="g6-mp-lead">
               {isRu
-                ? 'Точно такой же стабильный сетап, на котором я стримлю GTA VI по 8 часов без вылетов: настроенный Spotify в тачках, русский трекер карты, спидометр, таймер копов, бег дома, 157 эмоций и установка в 1 клик.'
-                : 'The exact crash-free setup I run on 8-hour GTA VI streams: fixed Spotify car radio, in-game map tracker, custom minimal speedometer & police cooldown HUD, indoor sprint & jump, 157 emotes, and a 1-click Windows installer.'}
+                ? 'Стабильный сетап, на котором я стримлю GTA VI по 8 часов без вылетов: настроенный Spotify в тачках, русский трекер карты, минималистичный HUD, таймер копов, бег дома, 157 эмоций и установка в 1 клик.'
+                : 'The exact crash-free setup I run on 8-hour GTA VI streams: fixed Spotify car radio, in-game RU/EN map tracker, minimal HUD & police cooldown timer, indoor sprint, 157 emotes, and a 1-click Windows installer.'}
             </p>
+
             <div className="g6-mp-actions">
-              <a href={CREATOR_LINKS.boostyModpack} target="_blank" rel="noopener noreferrer" className="g6-btn-vice">
-                <SiBoosty size={17} />
-                <span>{isRu ? 'Забрать модпак на Boosty' : 'Get Modpack on Boosty'}</span>
-                <ExternalLink size={14} />
+              <a
+                href={CREATOR_LINKS.boostyModpack}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="g6-btn-solid"
+              >
+                <SiBoosty size={16} />
+                <span>{isRu ? 'Забрать на Boosty' : 'Get on Boosty'}</span>
+                <ArrowUpRight size={15} />
               </a>
-              <a href={CREATOR_LINKS.twitch} target="_blank" rel="noopener noreferrer" className="g6-btn-ghost">
-                <Tv size={16} />
-                <span>{isTwitchLive ? (isRu ? 'Смотреть стрим LIVE' : 'Watch Live Stream') : (isRu ? 'Геймплей на Twitch' : 'Gameplay on Twitch')}</span>
+              <a
+                href={CREATOR_LINKS.twitch}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`g6-btn-ghost ${isTwitchLive ? 'is-live' : ''}`}
+              >
+                <Tv size={15} />
+                <span>
+                  {isTwitchLive
+                    ? isRu
+                      ? 'Стрим LIVE'
+                      : 'Watch LIVE'
+                    : isRu
+                      ? 'Геймплей на Twitch'
+                      : 'Twitch Gameplay'}
+                </span>
               </a>
-              <button className="g6-btn-ghost" onClick={onOpenSupport}>
-                <Heart size={15} />
+              <button type="button" className="g6-btn-ghost" onClick={onOpenSupport}>
+                <Heart size={14} />
                 <span>{isRu ? 'Донат / Крипта' : 'Donate / Crypto'}</span>
               </button>
             </div>
-            <div className="g6-mp-ps5-note">
-              {isRu
-                ? '🎮 Играешь на PS5 или Xbox? Интерактивная карта, все 6 076 меток (включая 1 304 помещения), база 274 машин и экспорт прогресса на этом сайте — 100% бесплатны навсегда.'
-                : '🎮 Playing on PS5 or Xbox? The interactive map, all 6,076 markers (including 1,304 interiors), 274 HD vehicles & unlimited progress tracking on this site are 100% free forever.'}
+
+            <div className="g6-mp-stats">
+              {stats.map((st) => (
+                <div key={st.val} className="g6-mp-stat">
+                  <strong>{st.val}</strong>
+                  <span>{st.label}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="g6-mp-console-note">
+              <Gamepad2 size={15} />
+              <span>
+                {isRu
+                  ? 'Играешь на PS5 или Xbox? Интерактивная карта, все 6 076 меток, 274 авто в HD и экспорт прогресса здесь бесплатны навсегда.'
+                  : 'On PS5 or Xbox? The interactive map, all 6,076 markers, 274 HD vehicles & progress export on this site are 100% free forever.'}
+              </span>
             </div>
           </div>
 
           <div className="g6-mp-hero-visual">
             <img
-              src="/gta6/modpack-cover.webp"
-              alt="616 GTA VI PC Modpack"
+              src="/gta6/modpack-cover.webp?v=1.1"
+              alt="616 GTA VI PC Modpack v1.1 Architecture"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).src = '/gta6/vehicles/andrew-nodes-thrax.webp';
               }}
             />
-            <div className="g6-mp-visual-tag">
-              <span>VISE 1.0.0 READY</span>
-              <b>1-CLICK INSTALLER</b>
-            </div>
           </div>
+        </section>
+
+        {/* Section Divider */}
+        <div className="g6-mp-sec-head">
+          <span>{isRu ? 'СОСТАВ СБОРКИ // 8 МОДУЛЕЙ' : 'INCLUDED STACK // 8 MODULES'}</span>
+          <span className="g6-mp-sec-meta">VISE 1.0.0 · 1-CLICK .CMD · AUTO-BACKUP</span>
         </div>
 
+        {/* 4x2 Architectural Module Matrix */}
         <div className="g6-mp-grid">
-          {features.map((f, i) => (
-            <div key={i} className="g6-mp-card">
-              <div className="g6-mp-card-ico">{f.icon}</div>
+          {features.map((f) => (
+            <article key={f.num} className="g6-mp-card">
+              <div className="g6-mp-card-top">
+                <div className="g6-mp-card-ico">{f.icon}</div>
+                <div className="g6-mp-card-meta">
+                  <span className="g6-mp-card-tag">{f.tag}</span>
+                  <span className="g6-mp-card-num">{f.num}</span>
+                </div>
+              </div>
               <h3>{f.title}</h3>
               <p>{f.desc}</p>
-            </div>
+            </article>
           ))}
         </div>
 
+        {/* Clean Obsidian Bottom CTA Plate */}
         <div className="g6-mp-footer-bar">
-          <div>
-            <strong>{isRu ? 'Готов прокачать свою GTA VI за 1 минуту?' : 'Ready to upgrade your GTA VI in 1 minute?'}</strong>
+          <div className="g6-mp-footer-copy">
+            <strong>{isRu ? 'Установка занимает 10 секунд' : 'Installs cleanly in 10 seconds'}</strong>
             <span>
               {isRu
-                ? 'Внутри архива: 1-клик установщик, PDF/TXT гайд по Spotify на RU/EN, опциональный пак шмота и обновления.'
-                : 'Inside the archive: 1-click installer, EN/RU Spotify radio setup guide, opt-in clothing extras & free updates.'}
+                ? 'Внутри архива v1.1: 1-клик установщик, текстовый гайд по Spotify, опциональная папка со шмотками и все фиксы.'
+                : 'Inside v1.1 archive: 1-click Windows installer, EN/RU Spotify setup guide, opt-in clothing extras & all stability fixes.'}
             </span>
           </div>
-          <a href={CREATOR_LINKS.boostyModpack} target="_blank" rel="noopener noreferrer" className="g6-btn-vice">
-            <SiBoosty size={16} />
-            <span>{isRu ? 'Перейти на Boosty' : 'Open Boosty'}</span>
-            <ExternalLink size={14} />
-          </a>
+          <div className="g6-mp-footer-acts">
+            <a
+              href={CREATOR_LINKS.boostyModpack}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-btn-solid"
+            >
+              <SiBoosty size={15} />
+              <span>{isRu ? 'Перейти на Boosty' : 'Open Boosty'}</span>
+              <ArrowUpRight size={15} />
+            </a>
+          </div>
         </div>
       </div>
     </div>

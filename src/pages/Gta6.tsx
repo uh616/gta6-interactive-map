@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
+  ArrowUpRight,
   Bike,
   Car,
   Check,
@@ -67,6 +68,20 @@ import './Gta6.css';
 const STORE_KEY = 'leonida_616_done_v2';
 const PM_NIGHT_URL = 'https://map-tiles.b-cdn.net/assets/gtavi/night_v4.pmtiles';
 const PM_DAY_URL = 'https://map-tiles.b-cdn.net/assets/gtavi/day_v4.pmtiles';
+
+// Exact HD studio vehicle preview renders for all 10 secret garage keypad codes
+const CODE_VEHICLE_IMG: Record<string, string> = {
+  '092319': '/gta6/vehicles/spiderweb-coquette.webp',
+  '1010': '/gta6/vehicles/1010-cheetah.webp',
+  '92665': '/gta6/vehicles/vanessas-growler.webp',
+  '8554013': '/gta6/vehicles/andrew-nodes-thrax.webp',
+  '7304': '/gta6/vehicles/beast-chino.webp',
+  '5270': '/gta6/vehicles/gold-rope-infernus.webp',
+  '2727': '/gta6/vehicles/vamos.webp',
+  '120113': '/gta6/vehicles/emancipator-stallion.webp',
+  '360782': '/gta6/vehicles/applesauce-bobcat.webp',
+  '6156': '/gta6/vehicles/nancys-crawler.webp',
+};
 
 // Exact 1:1 RAGE meter scale overlays (1 Leaflet unit = 96.0 RAGE meters; Leonida base = 24,576m = 256 units)
 const COMPARE_SPECS = {
@@ -161,6 +176,7 @@ export default function Gta6() {
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [lightbox, setLightbox] = useState<{ img: string; title: string; sub: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Map filters & progress
   const [doneSet, setDoneSet] = useState<Set<string>>(loadDoneSet);
@@ -384,6 +400,7 @@ export default function Gta6() {
       lat: c.lat,
       lng: c.lng,
       color: '#a855f7',
+      img: CODE_VEHICLE_IMG[c.code],
       code: c.code,
       pinLabel: c.pin,
     };
@@ -2047,44 +2064,163 @@ export default function Gta6() {
       {activeTab === 'codes' && vehData && (
         <div className="g6-page-scroll">
           <div className="g6-codes-wrap">
-            <span className="g6-eyebrow-sm">
-              {isRu ? 'ВСЕ СЕКРЕТНЫЕ КЕЙПАДЫ И ЗАПЕРТЫЕ ГАРАЖИ' : 'ALL SECRET KEYPADS & LOCKED GARAGES'}
-            </span>
-            <h1>
-              {isRu ? 'КОДЫ ГАРАЖЕЙ ЛЕОНИДЫ' : 'LEONIDA GARAGE CODES'}{' '}
-              <span className="g6-grad-text">({vehData.codes.length})</span>
-            </h1>
+            {(() => {
+              const totalCodes = vehData.codes.length;
+              const unlockedCount = vehData.codes.filter((c) => doneSet.has(`c_${c.code}`)).length;
+              const pct = totalCodes > 0 ? Math.round((unlockedCount / totalCodes) * 100) : 0;
+              return (
+                <header className="g6-vault-head">
+                  <div className="g6-vault-head-copy">
+                    <span className="g6-vault-eyebrow">
+                      {isRu ? 'СЕКРЕТНЫЕ КЕЙПАДЫ // ЛЕОНИДА' : 'SECRET KEYPADS // LEONIDA'}
+                    </span>
+                    <div className="g6-vault-title-row">
+                      <h1>{isRu ? 'Коды гаражей' : 'Garage Codes'}</h1>
+                      <span className="g6-vault-count">{totalCodes}</span>
+                    </div>
+                    <p className="g6-vault-sub">
+                      {isRu
+                        ? 'Клик по коду копирует его в буфер. Нажми на превью машины для HD-просмотра или перейди прямо к точке гаража на карте.'
+                        : 'Click any keypad code to copy it instantly. Click a vehicle preview for HD zoom or jump straight to the locked garage on the map.'}
+                    </p>
+                  </div>
+                  <div className="g6-vault-prog">
+                    <div className="g6-vault-prog-top">
+                      <span>{isRu ? 'ОТКРЫТО' : 'UNLOCKED'}</span>
+                      <b>
+                        {unlockedCount} / {totalCodes}
+                      </b>
+                    </div>
+                    <div className="g6-vault-prog-track">
+                      <div className="g6-vault-prog-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                </header>
+              );
+            })()}
 
             <div className="g6-codes-grid">
-              {vehData.codes.map((c) => (
-                <div key={c.code} className="g6-code-card">
-                  <div className="g6-code-top">
-                    <button className="g6-code-digits" onClick={() => handleCopyCode(c.code)}>
-                      <span>{c.code}</span>
-                      <Copy size={14} />
+              {vehData.codes.map((c, idx) => {
+                const storeId = `c_${c.code}`;
+                const isDone = doneSet.has(storeId);
+                const isCopied = copiedCode === c.code;
+                const thumb = CODE_VEHICLE_IMG[c.code];
+                const isMissable = c.code === '92665';
+                const trackerLabel =
+                  c.tracker === 'none'
+                    ? isRu
+                      ? 'Без трекера'
+                      : 'No Tracker'
+                    : c.tracker === 'yellow'
+                      ? isRu
+                        ? 'Жёлтый трекер'
+                        : 'Yellow Tracker'
+                      : isRu
+                        ? 'Красный трекер'
+                        : 'Red Tracker';
+
+                return (
+                  <article key={c.code} className={`g6-code-card ${isDone ? 'is-done' : ''}`}>
+                    <button
+                      type="button"
+                      className="g6-code-thumb"
+                      onClick={() =>
+                        thumb &&
+                        setLightbox({
+                          img: thumb,
+                          title: isRu ? c.titleRu : c.titleEn,
+                          sub: `${isRu ? 'Код гаража' : 'Garage Code'}: ${c.code}`,
+                        })
+                      }
+                      title={isRu ? 'Открыть фото в HD' : 'Open HD preview'}
+                    >
+                      {thumb ? (
+                        <img src={thumb} alt={c.titleEn} loading="lazy" />
+                      ) : (
+                        <div className="g6-code-thumb-fallback">
+                          <KeyRound size={22} />
+                        </div>
+                      )}
+                      {c.pin && <span className="g6-code-pin">#{c.pin}</span>}
+                      <span className="g6-code-zoom-ico" aria-hidden="true">
+                        <Maximize2 size={11} />
+                      </span>
                     </button>
-                    <span className={`g6-badge-tr tr-${c.tracker}`}>
-                      {c.tracker === 'none'
-                        ? isRu
-                          ? 'Без трекера'
-                          : 'No Tracker'
-                        : c.tracker === 'yellow'
-                          ? isRu
-                            ? 'Жёлтый'
-                            : 'Yellow'
-                          : isRu
-                            ? 'Красный'
-                            : 'Red'}
-                    </span>
-                  </div>
-                  <h3>{isRu ? c.titleRu : c.titleEn}</h3>
-                  <p>{isRu ? c.whereRu : c.whereEn}</p>
-                  <button className="g6-vc-btn primary" onClick={() => locateCodeOnMap(c)}>
-                    <MapIcon size={13} />
-                    <span>{isRu ? 'Показать гараж на карте' : 'Show Garage on Map'}</span>
-                  </button>
-                </div>
-              ))}
+
+                    <div className="g6-code-body">
+                      <div className="g6-code-meta">
+                        <span className="g6-code-idx">{String(idx + 1).padStart(2, '0')}</span>
+                        <span className={`g6-code-tr tr-${c.tracker}`}>
+                          <i className="g6-code-tr-dot" aria-hidden="true" />
+                          <span>{trackerLabel}</span>
+                        </span>
+                        {isMissable && (
+                          <span className="g6-code-miss">{isRu ? 'ГЛАВА 3' : 'CH. 3 ONLY'}</span>
+                        )}
+                      </div>
+
+                      <h3>{isRu ? c.titleRu : c.titleEn}</h3>
+                      <p>{isRu ? c.whereRu : c.whereEn}</p>
+
+                      <div className="g6-code-dock">
+                        <button
+                          type="button"
+                          className={`g6-code-keypad ${isCopied ? 'is-copied' : ''}`}
+                          onClick={() => {
+                            handleCopyCode(c.code);
+                            setCopiedCode(c.code);
+                            window.setTimeout(() => {
+                              setCopiedCode((cur) => (cur === c.code ? null : cur));
+                            }, 1800);
+                          }}
+                          title={isRu ? 'Скопировать код гаража' : 'Copy garage keypad code'}
+                        >
+                          <span className="g6-code-keypad-val">{c.code}</span>
+                          <span className="g6-code-keypad-ico">
+                            {isCopied ? (
+                              <>
+                                <Check size={13} />
+                                <span>{isRu ? 'Ок' : 'Copied'}</span>
+                              </>
+                            ) : (
+                              <Copy size={13} />
+                            )}
+                          </span>
+                        </button>
+
+                        <div className="g6-code-acts">
+                          <button
+                            type="button"
+                            className="g6-code-map-btn"
+                            onClick={() => locateCodeOnMap(c)}
+                          >
+                            <MapIcon size={13} />
+                            <span>{isRu ? 'На карте' : 'On Map'}</span>
+                            <ArrowUpRight size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`g6-code-check-btn ${isDone ? 'is-done' : ''}`}
+                            onClick={() => toggleDone(storeId)}
+                            title={
+                              isDone
+                                ? isRu
+                                  ? 'Снять отметку'
+                                  : 'Unmark collected'
+                                : isRu
+                                  ? 'Отметить гараж открытым'
+                                  : 'Mark garage unlocked'
+                            }
+                            aria-label="Toggle unlocked"
+                          >
+                            <Check size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </div>
