@@ -1576,24 +1576,29 @@
 /* ==================== BOTTOM FLOATING LIQUID-GLASS DOCK ==================== */
 .g6-bottom-dock-wrap {
   position: fixed;
-  bottom: 18px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 560;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 20px);
 }
 .g6-bottom-dock {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
   padding: 6px;
+  max-width: 100%;
   border-radius: 999px;
-  background: rgba(6, 7, 12, 0.92);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(6, 7, 12, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85), inset 0 1px rgba(255, 255, 255, 0.08);
   overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .g6-bottom-dock::-webkit-scrollbar {
@@ -1948,14 +1953,131 @@
   .g6-search-pill {
     display: none;
   }
+  .g6-top-hud {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    left: 10px;
+    right: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .g6-hud-left,
+  .g6-hud-right {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .g6-hud-left {
+    justify-content: space-between;
+  }
+  .g6-hud-right {
+    justify-content: space-between;
+  }
+  .g6-brand-pill {
+    width: 100%;
+    height: 38px;
+    padding: 0 8px 0 6px;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .g6-brand-mark {
+    font-size: 12.5px;
+    gap: 4px;
+    margin-right: auto;
+  }
+  .g6-pill-sep {
+    display: none;
+  }
+  .g6-site-pill {
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+  .g6-twitch-pill {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .g6-hud-right .g6-glass-pill {
+    height: 32px;
+    font-size: 11px;
+  }
+  .g6-progress-pill {
+    padding: 0 10px;
+    margin-right: auto;
+  }
+  .g6-util-btn {
+    padding: 0 10px;
+    min-width: 40px;
+  }
+  .g6-support-btn {
+    padding: 0 11px;
+  }
+
+  /* Drawers & Inspector sit ABOVE top HUD & bottom dock on mobile so Close (X) is NEVER blocked! */
   .g6-left-drawer {
-    width: calc(100vw - 32px);
-    max-width: 340px;
+    z-index: 640;
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    left: 10px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: min(340px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
   }
   .g6-inspector {
-    width: calc(100vw - 32px);
-    max-width: 380px;
+    z-index: 640;
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    border-radius: 20px;
   }
+  .g6-inspector.collapsed {
+    transform: translateY(calc(100% + 28px));
+  }
+  .g6-insp-head .g6-icon-btn,
+  .g6-drawer-head .g6-icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* Keep zoom controls cleanly above the mobile bottom dock */
+  .g6-zoom-stack {
+    right: 10px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    gap: 5px;
+  }
+
+  /* Full-width compact bottom dock — all 4 tabs visible at once + smooth touch horizontal scroll if needed */
+  .g6-bottom-dock-wrap {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .g6-bottom-dock {
+    width: 100%;
+    padding: 5px;
+    gap: 3px;
+    justify-content: space-between;
+  }
+  .g6-dock-item {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 8px 9px;
+    gap: 5px;
+  }
+  .g6-dock-item span {
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+  .g6-dock-badge {
+    display: none;
+  }
+  .g6-dock-sep,
+  .g6-dock-social {
+    display: none;
+  }
+
   .g6-mp-hero {
     grid-template-columns: 1fr;
     padding: 20px;
@@ -1964,13 +2086,20 @@
   .g6-help-grid {
     grid-template-columns: 1fr;
   }
-  .g6-dock-item span {
-    font-size: 10.5px;
+  .g6-page-scroll {
+    padding: 104px 14px 96px;
+  }
+}
+
+@media (max-width: 400px) {
+  .g6-twitch-pill span {
+    display: none;
   }
   .g6-dock-item {
-    padding: 8px 11px;
+    padding: 8px 6px;
+    gap: 4px;
   }
-  .g6-page-scroll {
-    padding: 76px 14px 104px;
+  .g6-dock-item span {
+    font-size: 9.5px;
   }
 }
