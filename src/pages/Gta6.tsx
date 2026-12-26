@@ -67,6 +67,35 @@ const STORE_KEY = 'leonida_616_done_v2';
 const PM_NIGHT_URL = 'https://map-tiles.b-cdn.net/assets/gtavi/night_v4.pmtiles';
 const PM_DAY_URL = 'https://map-tiles.b-cdn.net/assets/gtavi/day_v4.pmtiles';
 
+// Exact 1:1 RAGE meter scale overlays (1 Leaflet unit = 96.0 RAGE meters; Leonida base = 24,576m = 256 units)
+const COMPARE_SPECS = {
+  gtav: {
+    url: '/gta6/compare-gtav.webp',
+    w: 79.941, // 7,674m padded bbox (land: 7.42 x 11.04 km, 50.2 km² land)
+    h: 117.711,
+    color: '#fbbf24',
+    defaultCenter: [-112, 134] as [number, number],
+    viceCenter: [-126, 152] as [number, number],
+    sideCenter: [-114, 54] as [number, number],
+  },
+  gtaiv: {
+    url: '/gta6/compare-gtaiv.webp',
+    w: 54.72, // 5,253m padded bbox (land: 5.14 x 3.28 km, 8.5 km² land)
+    h: 35.341,
+    color: '#38bdf8',
+    defaultCenter: [-134, 162] as [number, number],
+    viceCenter: [-136, 162] as [number, number],
+    sideCenter: [-184, 68] as [number, number],
+  },
+};
+
+function makeCenterBounds(center: [number, number], w: number, h: number): L.LatLngBounds {
+  return L.latLngBounds(
+    [center[0] - h / 2, center[1] - w / 2],
+    [center[0] + h / 2, center[1] + w / 2]
+  );
+}
+
 type VehicleFilterKey = 'all' | 'exclusive' | 'moto' | 'yellow' | 'red' | 'water_air' | 'police' | 'standout';
 type VehicleSortKey = 'featured' | 'speed' | 'accel' | 'hand' | 'name';
 
@@ -145,6 +174,14 @@ export default function Gta6() {
   const [activeQuestStepIdx, setActiveQuestStepIdx] = useState<number>(0);
   const [questsExpanded, setQuestsExpanded] = useState<boolean>(false);
 
+  // 1:1 Map Size Comparison state (GTA VI Leonida vs GTA V vs GTA IV)
+  const [compareOpen, setCompareOpen] = useState<boolean>(false);
+  const [showGtaV, setShowGtaV] = useState<boolean>(true);
+  const [showGtaIV, setShowGtaIV] = useState<boolean>(true);
+  const [compareOpacity, setCompareOpacity] = useState<number>(0.82);
+  const [gtavCenter, setGtavCenter] = useState<[number, number]>(COMPARE_SPECS.gtav.defaultCenter);
+  const [gtaivCenter, setGtaivCenter] = useState<[number, number]>(COMPARE_SPECS.gtaiv.defaultCenter);
+
   // Vehicles tab filters
   const [vehFilter, setVehFilter] = useState<VehicleFilterKey>('all');
   const [vehCollection, setVehCollection] = useState<string>('all');
@@ -163,6 +200,7 @@ export default function Gta6() {
   const pmDayRef = useRef<PMTilesSource | null>(null);
   const regionLabelsRef = useRef<L.LayerGroup | null>(null);
   const questLayerRef = useRef<L.LayerGroup | null>(null);
+  const compareLayerRef = useRef<L.LayerGroup | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const hoverTipRef = useRef<HTMLDivElement | null>(null);
   const hoverTitleRef = useRef<HTMLElement | null>(null);
@@ -470,6 +508,8 @@ export default function Gta6() {
     regionLabelsRef.current = regGroup;
     const qGroup = L.layerGroup().addTo(map);
     questLayerRef.current = qGroup;
+    const cmpGroup = L.layerGroup().addTo(map);
+    compareLayerRef.current = cmpGroup;
 
     const onZoom = () => {
       const z = Math.round(map.getZoom());
@@ -734,6 +774,85 @@ export default function Gta6() {
       mk.addTo(grp);
     });
   }, [activeQuest, activeQuestSteps, activeQuestStepIdx, doneSet]);
+
+  // 1:1 Draggable Map Size Comparison Layer (GTA V & GTA IV over Leonida in exact RAGE meters)
+  useEffect(() => {
+    const grp = compareLayerRef.current;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!compareOpen) return;
+
+    const addCompareItem = (
+      spec: typeof COMPARE_SPECS.gtav,
+      center: [number, number],
+      setCenter: (c: [number, number]) => void,
+      label: string,
+      sub: string,
+      zIdx: number
+    ) => {
+      const imgOverlay = L.imageOverlay(spec.url, makeCenterBounds(center, spec.w, spec.h), {
+        opacity: compareOpacity,
+        interactive: false,
+        zIndex: zIdx,
+      }).addTo(grp);
+
+      const handle = L.marker(center, {
+        draggable: true,
+        zIndexOffset: 1400 + zIdx,
+        icon: L.divIcon({
+          className: 'g6-cmp-handle-wrap',
+          html: `<div class="g6-cmp-handle" style="--ccol:${spec.color}"><span>✥ ${label}</span><small>${sub}</small></div>`,
+          iconSize: [140, 34],
+          iconAnchor: [70, 17],
+        }),
+      }).addTo(grp);
+
+      handle.on('drag', () => {
+        const p = handle.getLatLng();
+        imgOverlay.setBounds(makeCenterBounds([p.lat, p.lng], spec.w, spec.h));
+      });
+      handle.on('dragend', () => {
+        const p = handle.getLatLng();
+        setCenter([p.lat, p.lng]);
+      });
+    };
+
+    if (showGtaV) {
+      addCompareItem(
+        COMPARE_SPECS.gtav,
+        gtavCenter,
+        setGtavCenter,
+        'GTA V',
+        isRu ? '50.2 км² · тяни' : '50.2 km² · drag',
+        10
+      );
+    }
+    if (showGtaIV) {
+      addCompareItem(
+        COMPARE_SPECS.gtaiv,
+        gtaivCenter,
+        setGtaivCenter,
+        'GTA IV',
+        isRu ? '8.5 км² · тяни' : '8.5 km² · drag',
+        15
+      );
+    }
+  }, [compareOpen, showGtaV, showGtaIV, compareOpacity, gtavCenter, gtaivCenter, isRu]);
+
+  const toggleCompareMode = () => {
+    setCompareOpen((prev) => {
+      const next = !prev;
+      if (next && leafletMapRef.current) {
+        setActiveTab('map');
+        leafletMapRef.current.setView([-122, 134], 3, { animate: true });
+        if (window.innerWidth < 960) {
+          setDrawerOpen(false);
+          setInspectorOpen(false);
+        }
+      }
+      return next;
+    });
+  };
 
   // Sync map theme (NOIR / NIGHT / DAY) — instant base overlay + PMTiles swap
   useEffect(() => {
@@ -1100,6 +1219,17 @@ export default function Gta6() {
           <button className="g6-glass-pill g6-util-btn" onClick={toggleLang} title="Switch language RU / EN">
             {lang.toUpperCase()}
           </button>
+
+          {activeTab === 'map' && (
+            <button
+              className={`g6-glass-pill g6-util-btn g6-cmp-btn ${compareOpen ? 'active' : ''}`}
+              onClick={toggleCompareMode}
+              title={isRu ? 'Сравнить масштаб Леониды с GTA V и GTA IV (1:1)' : 'Compare Leonida scale vs GTA V & GTA IV (1:1)'}
+            >
+              <Layers size={13} />
+              <span>V / IV</span>
+            </button>
+          )}
 
           {activeTab === 'map' && (
             <button className="g6-glass-pill g6-util-btn" onClick={cycleTheme} title="Map style: NOIR / NIGHT / DAY">
@@ -1942,6 +2072,90 @@ export default function Gta6() {
           isTwitchLive={isTwitchLive}
           onOpenSupport={() => setSupportOpen(true)}
         />
+      )}
+
+      {/* ==================== 1:1 MAP SIZE COMPARISON PANEL (GTA VI vs V vs IV) ==================== */}
+      {activeTab === 'map' && compareOpen && (
+        <div className="g6-compare-panel">
+          <div className="g6-cmp-head">
+            <div>
+              <span className="g6-eyebrow-sm">
+                {isRu ? 'МАСШТАБ 1:1 В МЕТРАХ RAGE' : 'TRUE 1:1 RAGE METER SCALE'}
+              </span>
+              <strong>{isRu ? 'Леонида vs GTA V и GTA IV' : 'Leonida vs GTA V & GTA IV'}</strong>
+            </div>
+            <button className="g6-icon-btn" onClick={() => setCompareOpen(false)} aria-label="Close compare">
+              <X size={14} />
+            </button>
+          </div>
+
+          <div className="g6-cmp-toggles">
+            <button
+              className={`g6-cmp-toggle gtav ${showGtaV ? 'on' : ''}`}
+              onClick={() => setShowGtaV((v) => !v)}
+            >
+              <span className="g6-dot" style={{ background: '#fbbf24' }} />
+              <div>
+                <b>GTA V · Los Santos</b>
+                <small>{isRu ? '50.2 км² суши · 7.4×11.0 км' : '50.2 km² land · 7.4×11.0 km'}</small>
+              </div>
+              <span className="g6-cmp-mult">1.44×</span>
+            </button>
+            <button
+              className={`g6-cmp-toggle gtaiv ${showGtaIV ? 'on' : ''}`}
+              onClick={() => setShowGtaIV((v) => !v)}
+            >
+              <span className="g6-dot" style={{ background: '#38bdf8' }} />
+              <div>
+                <b>GTA IV · Liberty City</b>
+                <small>{isRu ? '8.5 км² суши · 5.1×3.3 км' : '8.5 km² land · 5.1×3.3 km'}</small>
+              </div>
+              <span className="g6-cmp-mult">8.5×</span>
+            </button>
+          </div>
+
+          <div className="g6-cmp-ref">
+            <span>
+              <b>GTA VI (Leonida):</b> {isRu ? '72.2 км² суши · 12.0×17.4 км' : '72.2 km² land · 12.0×17.4 km'}
+            </span>
+          </div>
+
+          <label className="g6-cmp-slider">
+            <span>{isRu ? 'Прозрачность' : 'Opacity'}: {Math.round(compareOpacity * 100)}%</span>
+            <input
+              type="range"
+              min={0.25}
+              max={1}
+              step={0.05}
+              value={compareOpacity}
+              onChange={(e) => setCompareOpacity(parseFloat(e.target.value))}
+            />
+          </label>
+
+          <div className="g6-cmp-presets">
+            <button
+              onClick={() => {
+                setGtavCenter(COMPARE_SPECS.gtav.viceCenter);
+                setGtaivCenter(COMPARE_SPECS.gtaiv.viceCenter);
+                leafletMapRef.current?.setView([-128, 152], 3, { animate: true });
+              }}
+            >
+              {isRu ? 'На Вайс-Сити' : 'Over Vice City'}
+            </button>
+            <button
+              onClick={() => {
+                setGtavCenter(COMPARE_SPECS.gtav.sideCenter);
+                setGtaivCenter(COMPARE_SPECS.gtaiv.sideCenter);
+                leafletMapRef.current?.setView([-124, 108], 3, { animate: true });
+              }}
+            >
+              {isRu ? 'Рядом' : 'Side by Side'}
+            </button>
+          </div>
+          <p className="g6-cmp-hint">
+            {isRu ? '✥ Тяни плашки GTA V и GTA IV прямо по карте!' : '✥ Drag the GTA V / GTA IV handles anywhere on the map!'}
+          </p>
+        </div>
       )}
 
       {/* ==================== FLOATING BOTTOM LIQUID-GLASS DOCK ==================== */}

@@ -2251,6 +2251,181 @@
   color: #03150e;
 }
 
+/* ==================== 1:1 MAP SIZE COMPARISON OVERLAY ==================== */
+.g6-cmp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+}
+.g6-cmp-btn.active {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+}
+
+.g6-compare-panel {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 540;
+  width: 300px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: rgba(7, 9, 15, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.84);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.g6-cmp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.g6-cmp-head strong {
+  display: block;
+  font-size: 13.5px;
+  color: #fff;
+  margin-top: 2px;
+}
+.g6-cmp-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.g6-cmp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--g6-border-soft);
+  background: rgba(255, 255, 255, 0.03);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: all 0.15s;
+}
+.g6-cmp-toggle.on {
+  opacity: 1;
+}
+.g6-cmp-toggle.gtav.on {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.11);
+}
+.g6-cmp-toggle.gtaiv.on {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.11);
+}
+.g6-cmp-toggle div {
+  flex: 1;
+  min-width: 0;
+}
+.g6-cmp-toggle b {
+  display: block;
+  font-size: 12px;
+}
+.g6-cmp-toggle small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--g6-muted);
+}
+.g6-cmp-mult {
+  font-family: var(--g6-font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #e2e8f0;
+}
+.g6-cmp-ref {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 42, 109, 0.1);
+  border: 1px solid rgba(255, 42, 109, 0.3);
+  font-size: 11px;
+  color: rgba(241, 245, 249, 0.9);
+}
+.g6-cmp-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--g6-font-mono);
+  font-size: 10.5px;
+  color: var(--g6-muted);
+}
+.g6-cmp-slider input[type='range'] {
+  width: 100%;
+  accent-color: #fbbf24;
+  cursor: pointer;
+}
+.g6-cmp-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.g6-cmp-presets button {
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--g6-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.g6-cmp-presets button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.g6-cmp-hint {
+  margin: 0;
+  font-size: 10.5px;
+  color: rgba(251, 191, 36, 0.86);
+  text-align: center;
+}
+
+.g6-cmp-handle-wrap {
+  background: transparent;
+  border: none;
+}
+.g6-cmp-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(5, 7, 13, 0.92);
+  border: 1.5px solid var(--ccol, #fbbf24);
+  color: #fff;
+  font-family: var(--g6-font-mono);
+  white-space: nowrap;
+  cursor: grab;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.85), 0 0 14px color-mix(in srgb, var(--ccol, #fbbf24) 45%, transparent);
+}
+.g6-cmp-handle:active {
+  cursor: grabbing;
+}
+.g6-cmp-handle span {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ccol, #fbbf24);
+  line-height: 1.15;
+}
+.g6-cmp-handle small {
+  font-size: 9px;
+  color: rgba(226, 232, 240, 0.82);
+  line-height: 1.1;
+}
+
 .g6-mobile-sheet-backdrop {
   display: none;
 }
@@ -2353,6 +2528,17 @@
   .g6-drawer-head .g6-icon-btn {
     width: 34px;
     height: 34px;
+  }
+
+  .g6-compare-panel {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    z-index: 620;
+    padding: 11px 12px;
+    gap: 8px;
   }
 
   /* Keep zoom controls cleanly above the mobile bottom dock */
