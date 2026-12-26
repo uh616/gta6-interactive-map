@@ -9,10 +9,10 @@
 
 # LEONIDA // 616 — Free GTA VI Interactive Map
 
-**4,362 verified Leonida markers · 274 HD vehicles & motorcycles · 10 secret garage codes · Zero paywalls · RU & EN**
+**4,772 verified Leonida markers (incl. 204 random events, 83 easter eggs & 86 safes) · 274 HD vehicles & motorcycles · 10 secret garage codes · Zero paywalls · RU & EN**
 
 [![Live Portal](https://img.shields.io/badge/LIVE_MAP-6i6.lol%2Fgta6-ff3b78?style=for-the-badge&logo=googlemaps&logoColor=white)](https://6i6.lol/gta6)
-[![Markers](https://img.shields.io/badge/MARKERS-4%2C362_FREE-181b26?style=for-the-badge)](https://6i6.lol/gta6)
+[![Markers](https://img.shields.io/badge/MARKERS-4%2C772_FREE-181b26?style=for-the-badge)](https://6i6.lol/gta6)
 [![Vehicles](https://img.shields.io/badge/HD_VEHICLES-274_CARS_%26_BIKES-181b26?style=for-the-badge)](https://6i6.lol/gta6)
 [![Platforms](https://img.shields.io/badge/PLATFORMS-PS5_%7C_XBOX_%7C_PC-38bdf8?style=for-the-badge)](https://6i6.lol/gta6)
 [![License](https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge)](LICENSE)
@@ -35,7 +35,7 @@ Most GTA VI interactive maps lock progress tracking behind a **100-marker paywal
 
 ## Key Features
 
-- **4,362 Verified Leonida Markers (16 Groups, 150 Categories)** — All collectible trading card sets, AHOL street art, WAiNK scans, 397 stunts, 368 robberies, 220 unique style/clothing drops, random events, landmarks, and more.
+- **4,772 Verified Leonida Markers (18 Groups, 156 Categories)** — Includes **204 Random Events** (with trigger conditions & weapon/vehicle rewards), **83 Easter Eggs**, **86 Safes** (with keypad codes), **5 Safehouses**, **21 Garages**, **11 Unique Animals**, all collectible trading card sets, AHOL street art, WAiNK scans, 397 stunts, 368 robberies, 220 unique style/clothing drops, and more.
 - **Unlimited Free Progress Tracking** — Check off as many markers as you want (no 100-pin limit), hide completed pins, and back up or transfer progress between PC and phone via **JSON Export / Import**.
 - **274 HD Vehicles & Motorcycles Encyclopedia** — Dedicated catalog featuring the **Top 45 rarest exotics, quest rewards, no-tracker hypercars, motorcycles, yellow/red tracker cars** (with stats, registration prices, exact unlock guides) plus **229 Standout/Rare cars, boats, aircraft & police vehicles** with crisp `832×468` WebP studio photos.
 - **10 Secret Garage Codes** — One-click copyable keypad codes linked directly to their exact garage locations on the map.
@@ -107,7 +107,7 @@ The map and 274-vehicle database are **100% free forever**. If it helped you 100
 👉 **Открыть карту онлайн:** [https://6i6.lol/gta6](https://6i6.lol/gta6)
 
 ### Что внутри
-- **4 362 проверенные метки** (16 групп, 150 категорий): все серии коллекционных карточек, граффити AHOL, сканирования WAiNK, трюки (397), ограбления (368), уникальная одежда (220) и **10 кодов от секретных гаражей**.
+- **4 772 проверенные метки** (18 групп, 156 категорий): **204 случайных события** (с условиями триггера и наградами), **83 пасхалки**, **86 сейфов** с кодами, **5 убежищ**, **21 гараж**, **11 уникальных животных**, все серии коллекционных карточек, граффити AHOL, сканирования WAiNK, трюки (397), ограбления (368), уникальная одежда (220) и **10 кодов от секретных гаражей**.
 - **274 авто и мотоцикла в HD**: Топ-45 редчайших эксклюзивов, гиперкаров без трекера и байков с гайдами по получению + ещё 229 примечательных и редких авто, лодок и авиации.
 - **Трекер прогресса без лимитов**: сохранение в браузере, экспорт/импорт сейва в **JSON**, кнопка «Скрыть отмеченные» и прямые ссылки на любую метку (`?pin=...`).
 - **3 режима карты (`NOIR`, `NIGHT`, `DAY`)** на базе PMTiles v3 и рендера Canvas в 60 FPS — не тормозит даже с телефона рядом с консолью.

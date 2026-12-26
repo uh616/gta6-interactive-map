@@ -212,9 +212,9 @@ export class LeonidaCanvasOverlay {
         if (drawIcons && cat && this.atlasImg) {
           const [sx, sy, sw, sh] = cat.rect;
           const drawSz = r * 1.32;
-          if (isSel) ctx.filter = 'invert(1)';
+          if (isSel && sy < 1452) ctx.filter = 'invert(1)';
           ctx.drawImage(this.atlasImg, sx, sy, sw, sh, pt.x - drawSz / 2, pt.y - drawSz / 2, drawSz, drawSz);
-          if (isSel) ctx.filter = 'none';
+          if (isSel && sy < 1452) ctx.filter = 'none';
         } else {
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, Math.max(3, r * 0.36), 0, Math.PI * 2);

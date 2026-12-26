@@ -132,7 +132,7 @@ export default function Gta6() {
   const [enabledCats, setEnabledCats] = useState<Set<number>>(() => new Set());
   const [showCuratedLayer, setShowCuratedLayer] = useState<boolean>(true);
   const [showCodesLayer, setShowCodesLayer] = useState<boolean>(true);
-  const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() => new Set());
+  const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() => new Set([99001]));
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selection, setSelection] = useState<ActiveSelection | null>(null);
   const [hoverTip, setHoverTip] = useState<{ x: number; y: number; text: string; sub?: string } | null>(null);
@@ -657,6 +657,18 @@ export default function Gta6() {
       setShowCodesLayer(true);
       return;
     }
+    if (preset === 'events') {
+      setEnabledCats(new Set([10279]));
+      setShowCuratedLayer(false);
+      setShowCodesLayer(false);
+      return;
+    }
+    if (preset === 'eggs') {
+      setEnabledCats(new Set([10362]));
+      setShowCuratedLayer(false);
+      setShowCodesLayer(false);
+      return;
+    }
     const groupMatchers: Record<string, string[]> = {
       cards: ['Trading Cards', 'Collectible Cards'],
       collectibles: ['Collectibles', 'WAiNK Locations', 'AHOL Street Art'],
@@ -787,7 +799,7 @@ export default function Gta6() {
     return list;
   }, [allVehicles, vehFilter, vehCollection, vehSearch, vehSort, hideDone, doneSet]);
 
-  const totalMarkersCount = mapData?.markers.length || 4362;
+  const totalMarkersCount = mapData?.markers.length || 4772;
   const collectedMarkersCount = useMemo(() => {
     let n = 0;
     doneSet.forEach((id) => {
@@ -880,7 +892,11 @@ export default function Gta6() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isRu ? 'Поиск по 4 362 меткам и авто...' : 'Search 4,362 pins & vehicles...'}
+                placeholder={
+                  isRu
+                    ? `Поиск по ${totalMarkersCount.toLocaleString('ru-RU')} меткам и авто...`
+                    : `Search ${totalMarkersCount.toLocaleString('en-US')} pins & vehicles...`
+                }
               />
               {searchQuery && (
                 <button className="g6-clear-x" onClick={() => setSearchQuery('')} aria-label="Clear">
@@ -958,6 +974,18 @@ export default function Gta6() {
             >
               ★ {isRu ? 'Топ-45 Авто/Мото' : 'Top 45 Rides'}
             </button>
+            <button
+              className={`g6-preset-chip ${!showCuratedLayer && enabledCats.size === 1 && enabledCats.has(10279) ? 'active' : ''}`}
+              onClick={() => applyPreset('events')}
+            >
+              {isRu ? 'События (204)' : 'Events (204)'}
+            </button>
+            <button
+              className={`g6-preset-chip ${!showCuratedLayer && enabledCats.size === 1 && enabledCats.has(10362) ? 'active' : ''}`}
+              onClick={() => applyPreset('eggs')}
+            >
+              {isRu ? 'Пасхалки (83)' : 'Easter Eggs (83)'}
+            </button>
             <button className="g6-preset-chip" onClick={() => applyPreset('cards')}>
               {isRu ? 'Карточки' : 'Cards'}
             </button>
@@ -974,7 +1002,7 @@ export default function Gta6() {
               {isRu ? 'Ограбления' : 'Robberies'}
             </button>
             <button className="g6-preset-chip" onClick={() => applyPreset('all')}>
-              {isRu ? 'Всё (4 362)' : 'All (4,362)'}
+              {isRu ? `Всё (${totalMarkersCount.toLocaleString('ru-RU')})` : `All (${totalMarkersCount.toLocaleString('en-US')})`}
             </button>
             <button className="g6-preset-chip muted" onClick={() => applyPreset('none')}>
               {isRu ? 'Скрыть всё' : 'Clear'}
@@ -1059,7 +1087,23 @@ export default function Gta6() {
                             className={`g6-cat-row ${on ? 'on' : ''}`}
                             onClick={() => toggleCat(c.id)}
                           >
-                            <span className="g6-dot sm" style={{ background: `#${c.color}` }} />
+                            {(() => {
+                              const [rx, ry, rw, rh] = c.rect || [0, 0, 96, 96];
+                              const aw = mapData.atlas?.w || 1380;
+                              const ah = mapData.atlas?.h || 1552;
+                              const iconPx = 18;
+                              const sx = iconPx / (rw || 96);
+                              const sy = iconPx / (rh || 96);
+                              return (
+                                <span
+                                  className="g6-cat-sprite"
+                                  style={{
+                                    backgroundSize: `${Math.round(aw * sx)}px ${Math.round(ah * sy)}px`,
+                                    backgroundPosition: `-${Math.round(rx * sx)}px -${Math.round(ry * sy)}px`,
+                                  }}
+                                />
+                              );
+                            })()}
                             <span className="g6-cat-name">{isRu ? c.ru : c.en}</span>
                             <span className="g6-cat-cnt">
                               {cDone > 0 ? `${cDone}/` : ''}

@@ -580,6 +580,16 @@
   border-color: rgba(255, 255, 255, 0.14);
   color: #fff;
 }
+.g6-cat-sprite {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background-image: url('/gta6/atlas.webp');
+  background-repeat: no-repeat;
+  display: inline-block;
+}
+
 .g6-cat-name {
   flex: 1;
   white-space: nowrap;
