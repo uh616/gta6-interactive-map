@@ -92,8 +92,8 @@ export function SupportModal({ open, onClose, lang, isTwitchLive }: SupportModal
         <div className="g6-modal-body">
           <p className="g6-support-lead">
             {isRu
-              ? 'Эта карта с 4 772 метками и базой транспорта полностью бесплатна и без лимитов для игроков на PS5, Xbox и ПК. Если она помогла — поддержи стримера и разработку!'
-              : 'This 4,772-marker interactive map and HD vehicle catalog is 100% free with zero paywalls for PS5, Xbox & PC players. If it saved you hours — support the creator!'}
+              ? 'Эта карта с 6 076 метками (включая 1 304 помещения, события, пасхалки и 274 авто) полностью бесплатна и без лимитов для игроков на PS5, Xbox и ПК. Если она помогла — поддержи стримера и разработку!'
+              : 'This 6,076-marker interactive map (including 1,304 enterable interiors, random events, easter eggs & 274 HD vehicles) is 100% free with zero paywalls for PS5, Xbox & PC players. If it saved you hours — support the creator!'}
           </p>
 
           {/* Creator Socials + Twitch Live */}
@@ -282,8 +282,8 @@ export function ModpackShowcase({ lang, isTwitchLive, onOpenSupport }: ModpackVi
             </div>
             <div className="g6-mp-ps5-note">
               {isRu
-                ? '🎮 Играешь на PS5 или Xbox? Интерактивная карта, все 4 362 коллекционки, база 274 машин и экспорт прогресса на этом сайте — 100% бесплатны навсегда.'
-                : '🎮 Playing on PS5 or Xbox? The interactive map, all 4,362 collectibles, 274 HD vehicles & unlimited progress tracking on this site are 100% free forever.'}
+                ? '🎮 Играешь на PS5 или Xbox? Интерактивная карта, все 6 076 меток (включая 1 304 помещения), база 274 машин и экспорт прогресса на этом сайте — 100% бесплатны навсегда.'
+                : '🎮 Playing on PS5 or Xbox? The interactive map, all 6,076 markers (including 1,304 interiors), 274 HD vehicles & unlimited progress tracking on this site are 100% free forever.'}
             </div>
           </div>
 

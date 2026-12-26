@@ -219,16 +219,16 @@ export default function Gta6() {
   useEffect(() => {
     const prevTitle = document.title;
     document.title = isRu
-      ? 'LEONIDA // 616 — Бесплатная интерактивная карта GTA 6 (4 772 метки, PS5/ПК, 274 авто)'
-      : 'LEONIDA // 616 — Free GTA 6 Interactive Map (4,772 Markers, PS5/PC, 274 HD Vehicles)';
+      ? 'LEONIDA // 616 — Бесплатная интерактивная карта GTA 6 (6 076 меток, 1 304 помещения, 274 авто)'
+      : 'LEONIDA // 616 — Free GTA 6 Interactive Map (6,076 Markers, 1,304 Interiors, 274 HD Vehicles)';
     const metaDesc = document.querySelector('meta[name="description"]');
     const prevDesc = metaDesc?.getAttribute('content') || '';
     if (metaDesc) {
       metaDesc.setAttribute(
         'content',
         isRu
-          ? 'Бесплатная интерактивная карта GTA VI без лимитов для PS5, Xbox и ПК: все 4 362 коллекционки, карточки, трюки, 274 редких и эксклюзивных авто/мото с HD-фото, коды гаражей и модпак 616.'
-          : 'Free unlimited GTA VI interactive map for PS5, Xbox & PC: all 4,362 collectibles, trading cards, stunts, 274 HD exclusive & standout vehicles/bikes, garage codes, and 616 PC Modpack.'
+          ? 'Бесплатная интерактивная карта GTA VI без лимитов для PS5, Xbox и ПК: 6 076 меток (1 304 помещения, 204 события, 83 пасхалки, 12 цепочек квестов), сравнение с GTA V/IV, 274 авто/мото с HD-фото, коды гаражей и модпак 616.'
+          : 'Free unlimited GTA VI interactive map for PS5, Xbox & PC: 6,076 markers (1,304 enterable interiors, 204 random events, 83 easter eggs, 12 quest chains), 1:1 GTA V/IV compare, 274 HD vehicles, garage codes & 616 PC Modpack.'
       );
     }
     return () => {
@@ -954,6 +954,12 @@ export default function Gta6() {
       setShowCodesLayer(false);
       return;
     }
+    if (preset === 'interiors') {
+      setEnabledCats(new Set([99101, 99102, 99103, 99104]));
+      setShowCuratedLayer(false);
+      setShowCodesLayer(false);
+      return;
+    }
     const groupMatchers: Record<string, string[]> = {
       cards: ['Trading Cards', 'Collectible Cards'],
       collectibles: ['Collectibles', 'WAiNK Locations', 'AHOL Street Art'],
@@ -1084,7 +1090,7 @@ export default function Gta6() {
     return list;
   }, [allVehicles, vehFilter, vehCollection, vehSearch, vehSort, hideDone, doneSet]);
 
-  const totalMarkersCount = mapData?.markers.length || 4772;
+  const totalMarkersCount = mapData?.markers.length || 6076;
   const collectedMarkersCount = useMemo(() => {
     let n = 0;
     doneSet.forEach((id) => {
@@ -1308,6 +1314,12 @@ export default function Gta6() {
               onClick={() => applyPreset('eggs')}
             >
               {isRu ? 'Пасхалки (83)' : 'Easter Eggs (83)'}
+            </button>
+            <button
+              className={`g6-preset-chip ${!showCuratedLayer && enabledCats.size === 4 && enabledCats.has(99101) ? 'active' : ''}`}
+              onClick={() => applyPreset('interiors')}
+            >
+              {isRu ? 'Помещения (1 304)' : 'Interiors (1,304)'}
             </button>
             <button className="g6-preset-chip" onClick={() => applyPreset('cards')}>
               {isRu ? 'Карточки' : 'Cards'}
@@ -1958,9 +1970,21 @@ export default function Gta6() {
                     </div>
 
                     <div className="g6-vcard-body">
-                      <div className="g6-vcard-coll">{isRu ? v.collectionRu : v.collectionEn}</div>
+                      <div className="g6-vcard-coll">
+                        {v.curated
+                          ? isRu
+                            ? v.collectionRu
+                            : v.collectionEn
+                          : isRu
+                            ? `КОЛЛЕКЦИЯ · ${v.collectionRu}`
+                            : `SET · ${v.collectionEn}`}
+                      </div>
                       <h3>{isRu ? v.nameRu : v.name}</h3>
-                      {v.proto && <div className="g6-vcard-proto">{isRu ? v.protoRu : v.proto}</div>}
+                      {v.proto &&
+                        v.proto.toLowerCase() !== v.collectionEn.toLowerCase() &&
+                        v.protoRu.toLowerCase() !== v.collectionRu.toLowerCase() && (
+                          <div className="g6-vcard-proto">{isRu ? v.protoRu : v.proto}</div>
+                        )}
 
                       {(v.speed > 0 || v.accel > 0) && (
                         <div className="g6-mini-stats">
