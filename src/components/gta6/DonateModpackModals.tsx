@@ -134,33 +134,9 @@ export function Gta6DomainCountdown({ variant, lang, onOpenSupport }: Gta6Domain
         <span className="g6-domain-inline-digits">{compactTimer}</span>
       </div>
       <p className="g6-domain-inline-note">
-        {isRu ? (
-          <>
-            заканчивается домен и сайт закроется — продлить не на что, донатов и покупок{' '}
-            <a
-              href="https://6i6.lol/youminutes/plus"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="g6-domain-inline-link"
-            >
-              YouMinutes Plus
-            </a>{' '}
-            нет
-          </>
-        ) : (
-          <>
-            domain expires and the site will close — can&apos;t afford to renew it, no donations or{' '}
-            <a
-              href="https://6i6.lol/youminutes/plus"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="g6-domain-inline-link"
-            >
-              YouMinutes Plus
-            </a>{' '}
-            subscriptions
-          </>
-        )}
+        {isRu
+          ? 'заканчивается домен и сайт с картой закроется — продлить не на что, донатов нет'
+          : "domain expires and the map site will close — can't afford to renew it without donations"}
       </p>
     </div>
   );
