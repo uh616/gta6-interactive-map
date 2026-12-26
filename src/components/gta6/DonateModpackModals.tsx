@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import {
+  ArrowUpRight,
   Check,
   Copy,
   Cpu,
   ExternalLink,
   Gamepad2,
+  Globe,
   Heart,
   Layers,
   MapPin,
+  Package,
   Radio,
   ShieldCheck,
   Sparkles,
@@ -33,11 +36,10 @@ export const CREATOR_LINKS = {
 
 export const CRYPTO_WALLETS = [
   { coin: 'BTC', network: 'Bitcoin', address: 'bc1qh5ut8uzajnllk0c3sgxpu0pd7v0gfm5hlsp7vf', color: '#f7931a' },
-  { coin: 'LTC', network: 'Litecoin', address: 'LUw7eVZfJsUQC8eojaLdNf6cYAp7bxNVBU', color: '#bfbbbb' },
+  { coin: 'LTC', network: 'Litecoin', address: 'LUw7eVZfJsUQC8eojaLdNf6cYAp7bxNVBU', color: '#b4b8c4' },
   { coin: 'ETH', network: 'Ethereum', address: '0xF02ba2AD6C5048f476c44BcDc7CAD4507908077e', color: '#627eea' },
   { coin: 'USDT', network: 'TRC20', address: 'TCTLs8HpeL9N8p1v2vLMnYu3EfvGPx7ExB', color: '#26a17b' },
-  { coin: 'GRAM', network: 'TON', address: 'UQD9YIV41jh77mMTrs6rvG0s0hOubfMqH6DfA6MfySKBixHI', color: '#0098ea' },
-  { coin: 'USDT', network: 'TON', address: 'UQD9YIV41jh77mMTrs6rvG0s0hOubfMqH6DfA6MfySKBixHI', color: '#26a17b' },
+  { coin: 'TON', network: 'USDT · GRAM', address: 'UQD9YIV41jh77mMTrs6rvG0s0hOubfMqH6DfA6MfySKBixHI', color: '#0098ea' },
 ];
 
 export function copyText(text: string) {
@@ -78,92 +80,143 @@ export function SupportModal({ open, onClose, lang, isTwitchLive }: SupportModal
 
   return (
     <div className="g6-modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="g6-modal-card g6-support-modal">
+      <div className="g6-modal-card g6-support-modal" role="dialog" aria-modal="true">
         <div className="g6-modal-head">
           <div className="g6-modal-title-wrap">
-            <Heart size={18} className="g6-accent-pink" />
-            <span>{isRu ? 'ПОДДЕРЖАТЬ ПРОЕКТ // 616' : 'SUPPORT THE PROJECT // 616'}</span>
+            <span className="g6-modal-heart-dot" aria-hidden="true">
+              <Heart size={14} />
+            </span>
+            <span>{isRu ? 'ПОДДЕРЖАТЬ ПРОЕКТ' : 'SUPPORT THE PROJECT'}</span>
+            <span className="g6-modal-title-sep">//</span>
+            <span className="g6-modal-title-tag">616</span>
           </div>
-          <button className="g6-icon-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="g6-icon-btn" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        <div className="g6-modal-body">
+        <div className="g6-modal-body g6-sup-body">
           <p className="g6-support-lead">
             {isRu
-              ? 'Эта карта с 6 076 метками (включая 1 304 помещения, события, пасхалки и 274 авто) полностью бесплатна и без лимитов для игроков на PS5, Xbox и ПК. Если она помогла — поддержи стримера и разработку!'
-              : 'This 6,076-marker interactive map (including 1,304 enterable interiors, random events, easter eggs & 274 HD vehicles) is 100% free with zero paywalls for PS5, Xbox & PC players. If it saved you hours — support the creator!'}
+              ? 'Карта на 6 076 меток (1 304 помещения, события, пасхалки и 274 авто) полностью бесплатна и без лимитов для PS5, Xbox и ПК. Если сэкономила время — поддержи разработку.'
+              : 'This 6,076-marker map (1,304 interiors, events, easter eggs & 274 HD vehicles) is 100% free with zero paywalls for PS5, Xbox & PC. If it saved you hours — support the creator.'}
           </p>
 
-          {/* Creator Socials + Twitch Live */}
-          <div className="g6-socials-row">
-            <a href={CREATOR_LINKS.site} target="_blank" rel="noopener noreferrer" className="g6-social-chip site">
-              <Sparkles size={15} />
-              <span>6i6.lol · {isRu ? 'Все проекты' : 'All Projects'}</span>
-              <ExternalLink size={12} />
+          {/* Primary Support Actions — Clear Hierarchy */}
+          <div className="g6-sup-actions">
+            <a
+              href={CREATOR_LINKS.boostyDonate}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-sup-plate primary"
+            >
+              <span className="g6-sup-plate-ico boosty">
+                <SiBoosty size={19} />
+              </span>
+              <div className="g6-sup-plate-text">
+                <strong>{isRu ? 'Поддержать картой на Boosty' : 'Donate by Card on Boosty'}</strong>
+                <span>{isRu ? 'Любая сумма в поддержку хостинга и обновлений' : 'Any amount to support hosting & updates'}</span>
+              </div>
+              <span className="g6-sup-plate-cta">
+                <span>{isRu ? 'Донат' : 'Donate'}</span>
+                <ArrowUpRight size={14} />
+              </span>
             </a>
-            <a href={CREATOR_LINKS.twitch} target="_blank" rel="noopener noreferrer" className={`g6-social-chip twitch ${isTwitchLive ? 'is-live' : ''}`}>
-              <FaTwitch size={16} />
-              <span>Twitch · solnechniyre6enok</span>
-              {isTwitchLive && <em className="g6-live-tag">LIVE</em>}
-              <ExternalLink size={12} />
-            </a>
-            <a href={CREATOR_LINKS.telegram} target="_blank" rel="noopener noreferrer" className="g6-social-chip tg">
-              <FaTelegram size={16} />
-              <span>Telegram</span>
-              <ExternalLink size={12} />
-            </a>
-            <a href={CREATOR_LINKS.youtube} target="_blank" rel="noopener noreferrer" className="g6-social-chip yt">
-              <FaYoutube size={16} />
-              <span>YouTube</span>
-              <ExternalLink size={12} />
-            </a>
-            <a href={CREATOR_LINKS.tiktok} target="_blank" rel="noopener noreferrer" className="g6-social-chip tt">
-              <FaTiktok size={15} />
-              <span>TikTok</span>
-              <ExternalLink size={12} />
+
+            <a
+              href={CREATOR_LINKS.boostyModpack}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-sup-plate secondary"
+            >
+              <span className="g6-sup-plate-ico modpack">
+                <Package size={18} />
+              </span>
+              <div className="g6-sup-plate-text">
+                <div className="g6-sup-plate-row">
+                  <strong>{isRu ? 'PC Модпак 616' : '616 PC Modpack'}</strong>
+                  <em className="g6-sup-ver-tag">v1.1</em>
+                </div>
+                <span>{isRu ? '1-клик установщик, Spotify радио, HUD, VISE 1.0' : '1-Click installer, Spotify radio, HUD, VISE 1.0'}</span>
+              </div>
+              <span className="g6-sup-plate-cta ghost">
+                <span>Boosty</span>
+                <ArrowUpRight size={14} />
+              </span>
             </a>
           </div>
 
-          {/* Boosty Primary CTA */}
-          <div className="g6-boosty-grid">
-            <a href={CREATOR_LINKS.boostyDonate} target="_blank" rel="noopener noreferrer" className="g6-boosty-btn primary">
-              <SiBoosty size={20} />
-              <div>
-                <strong>{isRu ? 'Донат картой (Boosty)' : 'Donate by Card (Boosty)'}</strong>
-                <span>{isRu ? 'Любая сумма в поддержку карты' : 'Support map hosting & updates'}</span>
+          {/* Unified Sleek Crypto Table (no nested boxes, no rainbow borders) */}
+          <div className="g6-crypto-section">
+            <div className="g6-crypto-head">
+              <div className="g6-crypto-head-left">
+                <Wallet size={13} />
+                <span>{isRu ? 'КРИПТОВАЛЮТА' : 'CRYPTOCURRENCY'}</span>
               </div>
-              <ExternalLink size={15} />
-            </a>
-            <a href={CREATOR_LINKS.boostyModpack} target="_blank" rel="noopener noreferrer" className="g6-boosty-btn secondary">
-              <Zap size={19} />
-              <div>
-                <strong>{isRu ? 'PC Модпак 616 на Boosty' : '616 PC Modpack on Boosty'}</strong>
-                <span>{isRu ? '1-клик установщик, Spotify, HUD, VISE 1.0' : '1-Click installer, Spotify fix, HUD, VISE 1.0'}</span>
-              </div>
-              <ExternalLink size={15} />
-            </a>
+              <span className="g6-crypto-head-hint">{isRu ? 'клик — скопировать' : 'click to copy'}</span>
+            </div>
+            <div className="g6-crypto-panel">
+              {CRYPTO_WALLETS.map((w, idx) => {
+                const isCopied = copiedIdx === idx;
+                return (
+                  <button
+                    type="button"
+                    key={`${w.coin}-${w.network}`}
+                    className={`g6-crypto-row ${isCopied ? 'is-copied' : ''}`}
+                    onClick={() => handleCopy(w.address, idx)}
+                  >
+                    <span className="g6-crypto-id">
+                      <i className="g6-crypto-dot" style={{ backgroundColor: w.color }} />
+                      <span className="g6-crypto-coin">{w.coin}</span>
+                      <span className="g6-crypto-net">{w.network}</span>
+                    </span>
+                    <code className="g6-crypto-addr">{w.address}</code>
+                    <span className="g6-crypto-copy">
+                      {isCopied ? (
+                        <>
+                          <Check size={13} />
+                          <span>{isRu ? 'Скопировано' : 'Copied'}</span>
+                        </>
+                      ) : (
+                        <Copy size={14} />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Crypto Grid */}
-          <div className="g6-crypto-head">
-            <Wallet size={14} />
-            <span>{isRu ? 'КРИПТОВАЛЮТА (КЛИК — СКОПИРОВАТЬ)' : 'CRYPTOCURRENCY (CLICK TO COPY)'}</span>
-          </div>
-          <div className="g6-crypto-list">
-            {CRYPTO_WALLETS.map((w, idx) => (
-              <button key={`${w.coin}-${w.network}`} className="g6-crypto-row" onClick={() => handleCopy(w.address, idx)}>
-                <span className="g6-crypto-badge" style={{ borderColor: w.color, color: w.color }}>
-                  {w.coin}
-                  <small>{w.network}</small>
-                </span>
-                <code className="g6-crypto-addr">{w.address}</code>
-                <span className="g6-crypto-copy">
-                  {copiedIdx === idx ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
-                </span>
-              </button>
-            ))}
+          {/* Balanced Single-Row Creator Links Footer */}
+          <div className="g6-sup-footer">
+            <div className="g6-socials-bar">
+              <a href={CREATOR_LINKS.site} target="_blank" rel="noopener noreferrer" className="g6-social-pill site">
+                <Globe size={14} />
+                <span>6i6.lol</span>
+              </a>
+              <a
+                href={CREATOR_LINKS.twitch}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`g6-social-pill twitch ${isTwitchLive ? 'is-live' : ''}`}
+              >
+                <FaTwitch size={14} />
+                <span>Twitch</span>
+                {isTwitchLive && <em className="g6-live-tag">LIVE</em>}
+              </a>
+              <a href={CREATOR_LINKS.telegram} target="_blank" rel="noopener noreferrer" className="g6-social-pill">
+                <FaTelegram size={14} />
+                <span>Telegram</span>
+              </a>
+              <a href={CREATOR_LINKS.youtube} target="_blank" rel="noopener noreferrer" className="g6-social-pill">
+                <FaYoutube size={14} />
+                <span>YouTube</span>
+              </a>
+              <a href={CREATOR_LINKS.tiktok} target="_blank" rel="noopener noreferrer" className="g6-social-pill">
+                <FaTiktok size={13} />
+                <span>TikTok</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -192,8 +245,8 @@ export function ModpackShowcase({ lang, isTwitchLive, onOpenSupport }: ModpackVi
       icon: <MapPin size={18} />,
       title: isRu ? 'Внутриигровая карта + полный RU-перевод' : 'In-Game Map Tracker + Full RU/EN',
       desc: isRu
-        ? 'Leonida Map Tracker 1.43 с автосинхронизацией сейва и полным переводом всех 4 362 меток на русский язык.'
-        : 'Leonida Map Tracker 1.43 with live save sync, minimap blips, and complete EN + RU marker localization.',
+        ? 'Leonida Map Tracker 1.43 с автосинхронизацией сейва и полным переводом всех 4 772 меток (включая события и пасхалки) на русский.'
+        : 'Leonida Map Tracker 1.43 with live save sync, minimap blips, and complete EN + RU localization for all 4,772 markers.',
     },
     {
       icon: <Radio size={18} />,
@@ -211,7 +264,7 @@ export function ModpackShowcase({ lang, isTwitchLive, onOpenSupport }: ModpackVi
     },
     {
       icon: <Sparkles size={18} />,
-      title: isRu ? 'ExtendedShops 1.3.2 + Бег и прыжки дома' : 'ExtendedShops 1.3.2 + Sprint & Jump Indoors',
+      title: isRu ? 'ExtendedShops + Бег и прыжки дома' : 'ExtendedShops + Sprint & Jump Indoors',
       desc: isRu
         ? 'Все вещи и гардероб открыты, снята душная блокировка бега и прыжков в убежищах/отелях (автопауза в миссиях), убран жёлтый фильтр.'
         : 'Full expanded wardrobe & shops, unlocked sprinting/jumping/mantling in all safehouses (mission-safe), NoFilter visual clarity.',
