@@ -1948,6 +1948,309 @@
   border: 1px solid var(--g6-border);
 }
 
+/* ==================== MULTI-STEP SECRET QUEST CHAINS ==================== */
+.g6-quest-launcher {
+  border-color: rgba(255, 42, 109, 0.34) !important;
+  background: linear-gradient(90deg, rgba(255, 42, 109, 0.12), rgba(56, 189, 248, 0.06)) !important;
+}
+.g6-quest-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px 2px;
+  margin-bottom: 4px;
+  border-left: 2px solid rgba(255, 42, 109, 0.35);
+  padding-left: 8px;
+}
+.g6-quest-drawer-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(241, 245, 249, 0.86);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.g6-quest-drawer-item:hover,
+.g6-quest-drawer-item.active {
+  background: rgba(255, 42, 109, 0.16);
+  border-color: rgba(255, 42, 109, 0.45);
+  color: #fff;
+}
+.g6-quest-drawer-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.g6-quest-callout {
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 42, 109, 0.11), rgba(14, 16, 26, 0.92));
+  border: 1px solid rgba(255, 42, 109, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.g6-quest-callout-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--g6-font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.g6-quest-callout strong {
+  font-size: 13.5px;
+  color: #fff;
+  line-height: 1.3;
+}
+.g6-quest-callout p {
+  margin: 0;
+  font-size: 11.5px;
+  color: rgba(226, 232, 240, 0.78);
+  line-height: 1.4;
+}
+.g6-quest-open-btn {
+  margin-top: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  color: #05060a;
+  font-family: var(--g6-font-display);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(255, 42, 109, 0.3);
+  transition: transform 0.15s, filter 0.15s;
+}
+.g6-quest-open-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+.g6-qprog-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--g6-border-soft);
+}
+.g6-qprog-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--g6-font-mono);
+  font-size: 10.5px;
+  color: var(--g6-muted);
+  margin-bottom: 6px;
+}
+.g6-qprog-row b {
+  color: #fff;
+}
+.g6-qprog-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.g6-qprog-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.g6-qmeta-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--g6-border-soft);
+  background: rgba(255, 255, 255, 0.035);
+}
+.g6-qmeta-box.reward {
+  border-left: 3px solid #10b981;
+}
+.g6-qmeta-box.warn {
+  border-left: 3px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.07);
+}
+.g6-qmeta-lbl {
+  display: block;
+  font-family: var(--g6-font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.72);
+  margin-bottom: 4px;
+}
+.g6-qmeta-box p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(241, 245, 249, 0.88);
+}
+
+.g6-qsteps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.g6-qstep-card {
+  border-radius: 12px;
+  border: 1px solid var(--g6-border-soft);
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  transition: border-color 0.16s, background 0.16s;
+}
+.g6-qstep-card.active {
+  border-color: rgba(255, 42, 109, 0.58);
+  background: rgba(255, 42, 109, 0.08);
+}
+.g6-qstep-card.done {
+  opacity: 0.68;
+}
+.g6-qstep-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+}
+.g6-qstep-num {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid #ff2a6d;
+  background: rgba(8, 10, 18, 0.9);
+  color: #fff;
+  font-family: var(--g6-font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.g6-qstep-num.done {
+  border-color: #10b981 !important;
+  color: #03150e;
+}
+.g6-qstep-main {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.g6-qstep-main strong {
+  font-size: 12.5px;
+  color: #fff;
+  line-height: 1.25;
+}
+.g6-qstep-main span {
+  font-size: 11px;
+  color: var(--g6-muted);
+  line-height: 1.35;
+}
+.g6-qstep-fly {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--g6-border-soft);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--g6-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.g6-qstep-fly:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.g6-qstep-detail {
+  padding: 8px 11px 10px 42px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+  color: rgba(226, 232, 240, 0.85);
+}
+.g6-code-pill-btn.sm {
+  margin-top: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+}
+.g6-qclose-btn {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-family: var(--g6-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.g6-qclose-btn:hover {
+  background: rgba(255, 42, 109, 0.16);
+  border-color: rgba(255, 42, 109, 0.5);
+}
+
+/* Numbered route markers on Leaflet map */
+.g6-qstep-wrap {
+  background: transparent;
+  border: none;
+}
+.g6-qstep-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #07090f;
+  border: 2.5px solid var(--qcol, #ff2a6d);
+  color: #fff;
+  font-family: var(--g6-font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.85), 0 0 14px color-mix(in srgb, var(--qcol, #ff2a6d) 55%, transparent);
+  transition: transform 0.16s ease;
+}
+.g6-qstep-pin.current {
+  background: var(--qcol, #ff2a6d);
+  border-color: #ffffff;
+  color: #05060a;
+  transform: scale(1.25);
+  box-shadow: 0 0 22px var(--qcol, #ff2a6d), 0 0 0 4px rgba(255, 255, 255, 0.28);
+}
+.g6-qstep-pin.done {
+  background: #10b981;
+  border-color: #ffffff;
+  color: #03150e;
+}
+
 .g6-mobile-sheet-backdrop {
   display: none;
 }

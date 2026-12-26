@@ -38,11 +38,17 @@ import { useTwitchLive } from '../hooks/useTwitchLive';
 import { createPMTileLayer, PMTilesSource } from '../components/gta6/pmtilesEngine';
 import { LeonidaCanvasOverlay } from '../components/gta6/LeonidaCanvasLayer';
 import {
-  copyText,
   CREATOR_LINKS,
   ModpackShowcase,
   SupportModal,
+  copyText,
 } from '../components/gta6/DonateModpackModals';
+import {
+  QUEST_CHAINS,
+  findQuestMatchForStoreId,
+  resolveQuestSteps,
+} from '../components/gta6/questChains';
+import type { ResolvedQuestStep } from '../components/gta6/questChains';
 import type {
   ActiveSelection,
   GarageCodeEntry,
@@ -135,6 +141,9 @@ export default function Gta6() {
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() => new Set([99001]));
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selection, setSelection] = useState<ActiveSelection | null>(null);
+  const [activeQuestId, setActiveQuestId] = useState<string | null>(null);
+  const [activeQuestStepIdx, setActiveQuestStepIdx] = useState<number>(0);
+  const [questsExpanded, setQuestsExpanded] = useState<boolean>(false);
 
   // Vehicles tab filters
   const [vehFilter, setVehFilter] = useState<VehicleFilterKey>('all');
@@ -153,6 +162,7 @@ export default function Gta6() {
   const pmNightRef = useRef<PMTilesSource | null>(null);
   const pmDayRef = useRef<PMTilesSource | null>(null);
   const regionLabelsRef = useRef<L.LayerGroup | null>(null);
+  const questLayerRef = useRef<L.LayerGroup | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const hoverTipRef = useRef<HTMLDivElement | null>(null);
   const hoverTitleRef = useRef<HTMLElement | null>(null);
@@ -458,6 +468,8 @@ export default function Gta6() {
 
     const regGroup = L.layerGroup().addTo(map);
     regionLabelsRef.current = regGroup;
+    const qGroup = L.layerGroup().addTo(map);
+    questLayerRef.current = qGroup;
 
     const onZoom = () => {
       const z = Math.round(map.getZoom());
@@ -556,6 +568,7 @@ export default function Gta6() {
       if (hit) {
         setDomTip(false);
         hoveredIdRef.current = null;
+        setActiveQuestId(null);
         if (hit.curated) {
           setSelection(buildSelectionFromCurated(hit.curated));
           setInspectorOpen(true);
@@ -638,6 +651,89 @@ export default function Gta6() {
       map.off('zoomend', rebuildLabels);
     };
   }, [mapData, isRu]);
+
+  // Active Multi-Step Quest Chain & Route Renderer on Map
+  const activeQuest = useMemo(
+    () => QUEST_CHAINS.find((q) => q.id === activeQuestId) || null,
+    [activeQuestId]
+  );
+  const activeQuestSteps = useMemo<ResolvedQuestStep[]>(
+    () => (activeQuest ? resolveQuestSteps(activeQuest, mapData, vehData) : []),
+    [activeQuest, mapData, vehData]
+  );
+  const selectionQuestMatch = useMemo(
+    () => (selection ? findQuestMatchForStoreId(selection.storeId) : null),
+    [selection]
+  );
+
+  const openQuestChain = useCallback(
+    (questId: string, focusStoreId?: string) => {
+      const q = QUEST_CHAINS.find((x) => x.id === questId);
+      if (!q) return;
+      const steps = resolveQuestSteps(q, mapData, vehData);
+      const startIdx = focusStoreId ? Math.max(0, steps.findIndex((s) => s.storeId === focusStoreId)) : 0;
+      setActiveTab('map');
+      setActiveQuestId(questId);
+      setActiveQuestStepIdx(startIdx);
+      setInspectorOpen(true);
+      if (window.innerWidth < 960) setDrawerOpen(false);
+
+      const map = leafletMapRef.current;
+      if (map && steps.length > 0) {
+        if (steps.length === 1) {
+          map.setView([steps[0].lat, steps[0].lng], 6, { animate: true });
+        } else {
+          const bounds = L.latLngBounds(steps.map((s) => [s.lat, s.lng] as [number, number]));
+          map.fitBounds(bounds, { padding: [76, 76], maxZoom: 6, animate: true });
+        }
+      }
+    },
+    [mapData, vehData]
+  );
+
+  useEffect(() => {
+    const grp = questLayerRef.current;
+    if (!grp) return;
+    grp.clearLayers();
+    if (!activeQuest || activeQuestSteps.length === 0) return;
+
+    const coords = activeQuestSteps.map((s) => [s.lat, s.lng] as [number, number]);
+    if (coords.length >= 2) {
+      L.polyline(coords, {
+        color: activeQuest.color,
+        weight: 6,
+        opacity: 0.24,
+        interactive: false,
+      }).addTo(grp);
+      L.polyline(coords, {
+        color: activeQuest.color,
+        weight: 2.5,
+        opacity: 0.92,
+        dashArray: '8 7',
+        interactive: false,
+      }).addTo(grp);
+    }
+
+    activeQuestSteps.forEach((st, idx) => {
+      const isDone = doneSet.has(st.storeId);
+      const isCur = idx === activeQuestStepIdx;
+      const cls = `g6-qstep-pin${isCur ? ' current' : ''}${isDone ? ' done' : ''}`;
+      const mk = L.marker([st.lat, st.lng], {
+        zIndexOffset: isCur ? 1200 : 800 + idx,
+        icon: L.divIcon({
+          className: 'g6-qstep-wrap',
+          html: `<div class="${cls}" style="--qcol:${activeQuest.color}">${isDone ? '✓' : idx + 1}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        }),
+      });
+      mk.on('click', () => {
+        setActiveQuestStepIdx(idx);
+        setInspectorOpen(true);
+      });
+      mk.addTo(grp);
+    });
+  }, [activeQuest, activeQuestSteps, activeQuestStepIdx, doneSet]);
 
   // Sync map theme (NOIR / NIGHT / DAY) — instant base overlay + PMTiles swap
   useEffect(() => {
@@ -1125,6 +1221,38 @@ export default function Gta6() {
               <span className="g6-cnt">10</span>
             </button>
             <button
+              className={`g6-toggle-row g6-quest-launcher ${questsExpanded || activeQuestId ? 'on' : ''}`}
+              onClick={() => setQuestsExpanded((v) => !v)}
+            >
+              <Sparkles size={13} color="#ff2a6d" />
+              <span>{isRu ? 'Секретные квесты (цепочки)' : 'Secret Quest Chains'}</span>
+              <span className="g6-cnt">{QUEST_CHAINS.length}</span>
+            </button>
+
+            {questsExpanded && (
+              <div className="g6-quest-drawer-list">
+                {QUEST_CHAINS.map((q) => {
+                  const steps = resolveQuestSteps(q, mapData, vehData);
+                  const qDone = steps.filter((s) => doneSet.has(s.storeId)).length;
+                  const isAct = activeQuestId === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      className={`g6-quest-drawer-item ${isAct ? 'active' : ''}`}
+                      onClick={() => openQuestChain(q.id)}
+                    >
+                      <span className="g6-dot sm" style={{ background: q.color }} />
+                      <span className="g6-quest-drawer-title">{isRu ? q.titleRu : q.titleEn}</span>
+                      <span className="g6-cat-cnt">
+                        {qDone}/{steps.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
               className={`g6-toggle-row ${hideDone ? 'on' : ''}`}
               onClick={() => setHideDone((v) => !v)}
             >
@@ -1257,10 +1385,143 @@ export default function Gta6() {
         </aside>
       )}
 
-      {/* ==================== RIGHT INSPECTOR CARD (MAP VIEW) ==================== */}
+      {/* ==================== RIGHT INSPECTOR / QUEST WALKTHROUGH CARD (MAP VIEW) ==================== */}
       {activeTab === 'map' && (
-        <aside className={`g6-inspector ${inspectorOpen && selection ? '' : 'collapsed'}`}>
-          {selection && (
+        <aside className={`g6-inspector ${inspectorOpen && (activeQuest || selection) ? '' : 'collapsed'}`}>
+          {activeQuest ? (
+            <>
+              <div className="g6-insp-head">
+                <div className="g6-insp-cat">
+                  <span className="g6-dot" style={{ background: activeQuest.color }} />
+                  <span>{isRu ? activeQuest.badgeRu : activeQuest.badgeEn}</span>
+                </div>
+                <div className="g6-insp-head-acts">
+                  <button
+                    className="g6-icon-btn"
+                    onClick={() => {
+                      const map = leafletMapRef.current;
+                      if (map && activeQuestSteps.length > 1) {
+                        const bounds = L.latLngBounds(activeQuestSteps.map((s) => [s.lat, s.lng] as [number, number]));
+                        map.fitBounds(bounds, { padding: [76, 76], maxZoom: 6, animate: true });
+                      }
+                    }}
+                    title={isRu ? 'Показать весь маршрут' : 'Fit entire route'}
+                  >
+                    <Compass size={14} />
+                  </button>
+                  <button
+                    className="g6-icon-btn"
+                    onClick={() => {
+                      setActiveQuestId(null);
+                      setInspectorOpen(false);
+                    }}
+                    aria-label="Close quest"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="g6-insp-scroll">
+                <h2 className="g6-insp-title">{isRu ? activeQuest.titleRu : activeQuest.titleEn}</h2>
+
+                {(() => {
+                  const doneCnt = activeQuestSteps.filter((s) => doneSet.has(s.storeId)).length;
+                  const pct = activeQuestSteps.length > 0 ? Math.round((doneCnt / activeQuestSteps.length) * 100) : 0;
+                  return (
+                    <div className="g6-qprog-box">
+                      <div className="g6-qprog-row">
+                        <span>{isRu ? 'ПРОГРЕСС ЦИКЛА' : 'QUEST PROGRESS'}</span>
+                        <b>
+                          {doneCnt} / {activeQuestSteps.length} ({pct}%)
+                        </b>
+                      </div>
+                      <div className="g6-qprog-track">
+                        <div className="g6-qprog-fill" style={{ width: `${pct}%`, background: activeQuest.color }} />
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="g6-qmeta-box reward">
+                  <span className="g6-qmeta-lbl">🏆 {isRu ? 'НАГРАДА' : 'REWARD'}</span>
+                  <p>{isRu ? activeQuest.rewardRu : activeQuest.rewardEn}</p>
+                </div>
+
+                {(activeQuest.rulesRu || activeQuest.rulesEn) && (
+                  <div className="g6-qmeta-box warn">
+                    <span className="g6-qmeta-lbl">⚠️ {isRu ? 'ВАЖНЫЕ УСЛОВИЯ' : 'IMPORTANT RULES'}</span>
+                    <p>{isRu ? activeQuest.rulesRu : activeQuest.rulesEn}</p>
+                  </div>
+                )}
+
+                <div className="g6-qsteps-list">
+                  {activeQuestSteps.map((st, idx) => {
+                    const isDone = doneSet.has(st.storeId);
+                    const isCur = idx === activeQuestStepIdx;
+                    return (
+                      <div key={st.storeId} className={`g6-qstep-card ${isCur ? 'active' : ''} ${isDone ? 'done' : ''}`}>
+                        <div className="g6-qstep-top">
+                          <button
+                            className={`g6-qstep-num ${isDone ? 'done' : ''}`}
+                            style={{ borderColor: activeQuest.color, background: isDone ? '#10b981' : isCur ? activeQuest.color : undefined }}
+                            onClick={() => toggleDone(st.storeId)}
+                            title={isRu ? 'Отметить шаг выполненным' : 'Toggle step completed'}
+                          >
+                            {isDone ? <Check size={12} /> : idx + 1}
+                          </button>
+                          <button
+                            className="g6-qstep-main"
+                            onClick={() => {
+                              setActiveQuestStepIdx(idx);
+                              leafletMapRef.current?.setView([st.lat, st.lng], 6, { animate: true });
+                            }}
+                          >
+                            <strong>{isRu ? st.titleRu : st.titleEn}</strong>
+                            <span>{isRu ? st.hintRu : st.hintEn}</span>
+                          </button>
+                          <button
+                            className="g6-qstep-fly"
+                            onClick={() => {
+                              setActiveQuestStepIdx(idx);
+                              leafletMapRef.current?.setView([st.lat, st.lng], 7, { animate: true });
+                            }}
+                            title={isRu ? 'Показать на карте' : 'Fly to step'}
+                          >
+                            <Crosshair size={13} />
+                          </button>
+                        </div>
+
+                        {isCur && (
+                          <div className="g6-qstep-detail">
+                            {renderFormattedDesc(isRu ? st.descRu : st.descEn)}
+                            {st.code && (
+                              <button className="g6-code-pill-btn sm" onClick={() => handleCopyCode(st.code!)}>
+                                <KeyRound size={12} />
+                                <span>{isRu ? 'КОД:' : 'CODE:'}</span>
+                                <b>{st.code}</b>
+                                <Copy size={12} />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  className="g6-qclose-btn"
+                  onClick={() => {
+                    setActiveQuestId(null);
+                    setInspectorOpen(false);
+                  }}
+                >
+                  {isRu ? 'Скрыть маршрут с карты' : 'Clear route from map'}
+                </button>
+              </div>
+            </>
+          ) : selection && (
             <>
               <div className="g6-insp-head">
                 <div className="g6-insp-cat">
@@ -1363,6 +1624,30 @@ export default function Gta6() {
                       </div>
                     )}
                     {renderFormattedDesc(isRu ? selection.descRu : selection.descEn)}
+                  </div>
+                )}
+
+                {/* Multi-step Quest Chain Callout */}
+                {selectionQuestMatch && (
+                  <div className="g6-quest-callout" style={{ borderColor: `${selectionQuestMatch.quest.color}66` }}>
+                    <div className="g6-quest-callout-eyebrow" style={{ color: selectionQuestMatch.quest.color }}>
+                      <Sparkles size={12} />
+                      <span>
+                        {isRu
+                          ? `ЧАСТЬ КВЕСТА · ШАГ ${selectionQuestMatch.stepNumber} ИЗ ${selectionQuestMatch.quest.steps.length}`
+                          : `QUEST CHAIN · STEP ${selectionQuestMatch.stepNumber} OF ${selectionQuestMatch.quest.steps.length}`}
+                      </span>
+                    </div>
+                    <strong>{isRu ? selectionQuestMatch.quest.titleRu : selectionQuestMatch.quest.titleEn}</strong>
+                    <p>🏆 {isRu ? selectionQuestMatch.quest.rewardRu : selectionQuestMatch.quest.rewardEn}</p>
+                    <button
+                      className="g6-quest-open-btn"
+                      style={{ background: selectionQuestMatch.quest.color }}
+                      onClick={() => openQuestChain(selectionQuestMatch.quest.id, selection.storeId)}
+                    >
+                      <MapIcon size={14} />
+                      <span>{isRu ? 'Открыть полный цикл квеста' : 'Open Full Quest Walkthrough'}</span>
+                    </button>
                   </div>
                 )}
 
