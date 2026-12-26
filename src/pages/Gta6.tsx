@@ -39,6 +39,7 @@ import { createPMTileLayer, PMTilesSource } from '../components/gta6/pmtilesEngi
 import { LeonidaCanvasOverlay } from '../components/gta6/LeonidaCanvasLayer';
 import {
   CREATOR_LINKS,
+  Gta6DomainCountdown,
   ModpackShowcase,
   SupportModal,
   copyText,
@@ -2237,6 +2238,11 @@ export default function Gta6() {
             <FaTwitch size={15} />
           </a>
         </div>
+        <Gta6DomainCountdown
+          variant="floating"
+          lang={lang as Lang}
+          onOpenSupport={() => setSupportOpen(true)}
+        />
       </nav>
 
       {/* ==================== MODALS ==================== */}

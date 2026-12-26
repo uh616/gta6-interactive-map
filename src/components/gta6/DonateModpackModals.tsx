@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -59,6 +59,113 @@ export function copyText(text: string) {
   document.body.removeChild(ta);
 }
 
+// Domain 6i6.lol expiration date: 11.07.2027 (end of day MSK — synced with 6i6.lol DomainCountdown)
+const DOMAIN_EXPIRY_MS = new Date('2027-07-11T23:59:59+03:00').getTime();
+
+function calcDomainTimeLeft() {
+  const diff = DOMAIN_EXPIRY_MS - Date.now();
+  if (diff <= 0) {
+    return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true };
+  }
+  const totalSeconds = Math.floor(diff / 1000);
+  return {
+    days: Math.floor(totalSeconds / 86400),
+    hours: Math.floor((totalSeconds % 86400) / 3600),
+    minutes: Math.floor((totalSeconds % 3600) / 60),
+    seconds: totalSeconds % 60,
+    expired: false,
+  };
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+interface Gta6DomainCountdownProps {
+  variant: 'floating' | 'inline';
+  lang: Lang;
+  onOpenSupport?: () => void;
+}
+
+export function Gta6DomainCountdown({ variant, lang, onOpenSupport }: Gta6DomainCountdownProps) {
+  const [timeLeft, setTimeLeft] = useState(() => calcDomainTimeLeft());
+  const isRu = lang === 'ru';
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTimeLeft(calcDomainTimeLeft()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const compactTimer = timeLeft.expired
+    ? isRu
+      ? 'истёк'
+      : 'expired'
+    : `${timeLeft.days}${isRu ? 'д' : 'd'} ${pad2(timeLeft.hours)}:${pad2(timeLeft.minutes)}:${pad2(timeLeft.seconds)}`;
+
+  if (variant === 'floating') {
+    return (
+      <button
+        type="button"
+        className="g6-domain-float"
+        onClick={onOpenSupport}
+        title={
+          isRu
+            ? '11.07.2027 заканчивается домен 6i6.lol — нажми, чтобы поддержать проект'
+            : '6i6.lol domain expires on 11.07.2027 — click to support'
+        }
+      >
+        <span className="g6-domain-label-full">
+          {isRu ? '6i6.lol закроется 11.07.2027' : '6i6.lol closes 11.07.2027'}
+        </span>
+        <span className="g6-domain-label-short">
+          {isRu ? '6i6.lol до 11.07.2027' : '6i6.lol until 11.07.2027'}
+        </span>
+        <span className="g6-domain-sep" aria-hidden="true">·</span>
+        <span className="g6-domain-time">{compactTimer}</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="g6-domain-inline">
+      <div className="g6-domain-inline-timer" role="timer" aria-live="off">
+        <span>11.07.2027</span>
+        <span className="g6-domain-sep" aria-hidden="true">·</span>
+        <span className="g6-domain-inline-digits">{compactTimer}</span>
+      </div>
+      <p className="g6-domain-inline-note">
+        {isRu ? (
+          <>
+            заканчивается домен и сайт закроется — продлить не на что, донатов и покупок{' '}
+            <a
+              href="https://6i6.lol/youminutes/plus"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-domain-inline-link"
+            >
+              YouMinutes Plus
+            </a>{' '}
+            нет
+          </>
+        ) : (
+          <>
+            domain expires and the site will close — can&apos;t afford to renew it, no donations or{' '}
+            <a
+              href="https://6i6.lol/youminutes/plus"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="g6-domain-inline-link"
+            >
+              YouMinutes Plus
+            </a>{' '}
+            subscriptions
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 interface SupportModalProps {
   open: boolean;
   onClose: () => void;
@@ -101,6 +208,8 @@ export function SupportModal({ open, onClose, lang, isTwitchLive }: SupportModal
               ? 'Карта на 6 076 меток (1 304 помещения, события, пасхалки и 274 авто) полностью бесплатна и без лимитов для PS5, Xbox и ПК. Если сэкономила время — поддержи разработку.'
               : 'This 6,076-marker map (1,304 interiors, events, easter eggs & 274 HD vehicles) is 100% free with zero paywalls for PS5, Xbox & PC. If it saved you hours — support the creator.'}
           </p>
+
+          <Gta6DomainCountdown variant="inline" lang={lang} />
 
           {/* Primary Support Actions — Clear Hierarchy */}
           <div className="g6-sup-actions">

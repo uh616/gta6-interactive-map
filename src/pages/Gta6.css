@@ -1568,11 +1568,103 @@
 /* ==================== BOTTOM FLOATING LIQUID-GLASS DOCK ==================== */
 .g6-bottom-dock-wrap {
   position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 560;
   max-width: calc(100vw - 20px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Subtle Domain Expiration Micro-Bar (synced with 6i6.lol) */
+.g6-domain-float {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(6, 7, 12, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgba(255, 255, 255, 0.42);
+  font-family: var(--g6-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 94vw;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+.g6-domain-float:hover {
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(10, 11, 18, 0.82);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.g6-domain-sep {
+  opacity: 0.35;
+}
+.g6-domain-time {
+  color: rgba(255, 255, 255, 0.8);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.18s ease;
+}
+.g6-domain-float:hover .g6-domain-time {
+  color: #ffffff;
+}
+.g6-domain-label-short {
+  display: none;
+}
+
+/* Inline Domain Countdown Notice inside SupportModal */
+.g6-domain-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-left: 2px solid rgba(255, 255, 255, 0.48);
+}
+.g6-domain-inline-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--g6-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+.g6-domain-inline-digits {
+  color: #ffffff;
+  font-weight: 700;
+}
+.g6-domain-inline-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.62);
+}
+.g6-domain-inline-link {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.38);
+  transition: text-decoration-color 0.16s ease;
+}
+.g6-domain-inline-link:hover {
+  text-decoration-color: #ffffff;
 }
 .g6-bottom-dock {
   display: flex;
@@ -2710,7 +2802,19 @@
   .g6-bottom-dock-wrap {
     width: calc(100vw - 16px);
     max-width: calc(100vw - 16px);
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 4px;
+  }
+  .g6-domain-float {
+    font-size: 9.5px;
+    padding: 2px 8px;
+    gap: 5px;
+  }
+  .g6-domain-label-full {
+    display: none;
+  }
+  .g6-domain-label-short {
+    display: inline;
   }
   .g6-bottom-dock {
     width: 100%;
